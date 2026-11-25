@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import api from '../api/axios.js';
+import api, { getErrorMessage } from '../api/axios.js';
 import { DollarSign, TrendingUp, Briefcase, Target, Edit3, Plus, Trash2 } from 'lucide-react';
 
 const FinanceDashboard = () => {
@@ -75,7 +75,7 @@ const FinanceDashboard = () => {
       });
       fetchFinances();
     } catch (error) {
-      alert('Error al guardar movimiento de caja');
+      alert(getErrorMessage(error, 'Error al guardar movimiento de caja'));
     }
   };
 
@@ -110,7 +110,7 @@ const FinanceDashboard = () => {
         await api.delete(`/finances/transactions/${id}`);
         fetchFinances();
       } catch (error) {
-        alert('Error al eliminar movimiento de caja');
+        alert(getErrorMessage(error, 'Error al eliminar movimiento de caja'));
       }
     }
   };

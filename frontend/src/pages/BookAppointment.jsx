@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Calendar as CalendarIcon, User, MapPin, Phone, MessageSquare, Send } from 'lucide-react';
-import api from '../api/axios';
+import api, { getErrorMessage } from '../api/axios';
 import { Link } from 'react-router-dom';
 import { ThemeToggle } from '../App';
 
@@ -65,7 +65,7 @@ const BookAppointment = () => {
       setSelectedDay(''); setSelectedTime(''); setClientName(''); setClientPhone(''); setClientAddress(''); 
       setSelectedSymptom(''); setAdditionalNotes(''); setEquipmentBrand(''); setEquipmentModel(''); setEquipmentFrigocalories(''); setLatitude(null); setLongitude(null); setLocationStatus('');
     } catch (e) {
-      alert('Error al reservar turno');
+      alert(getErrorMessage(e, 'Error al reservar turno'));
     }
   };
 
@@ -76,7 +76,7 @@ const BookAppointment = () => {
       alert('¡Mensaje enviado al taller!');
       setContactName(''); setContactMsg('');
     } catch (e) {
-      alert('Error enviando consulta');
+      alert(getErrorMessage(e, 'Error enviando consulta'));
     }
   };
 

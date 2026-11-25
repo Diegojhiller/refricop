@@ -16,6 +16,7 @@ import AppointmentsList from './pages/AppointmentsList';
 import FinanceDashboard from './pages/FinanceDashboard';
 
 import { io } from 'socket.io-client';
+import { API_HOST } from './api/axios';
 import { ToastContainer, toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
@@ -217,8 +218,8 @@ const PrivateLayout = ({ children }) => {
 
   React.useEffect(() => {
     if (user) {
-      const apiHost = `http://${window.location.hostname}:5000`;
-      const s = io(import.meta.env.VITE_API_URL || apiHost);
+      // El servidor exige el JWT para conectarse y solo envía los avisos que corresponden al rol
+      const s = io(API_HOST, { auth: { token: localStorage.getItem('ref_token') } });
       setSocket(s);
 
       s.on('nueva_reserva', (data) => {

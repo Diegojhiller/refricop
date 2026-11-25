@@ -1,71 +1,39 @@
 import { Review, Client, Appointment } from '../models/index.js';
+import { httpError } from '../utils/httpError.js';
 
-// Crear una nueva reseña
+// Una reseña por turno, solo del cliente dueño del turno y solo si está Completado
 export const createReview = async (req, res) => {
-  try {
-    const { rating, comment, appointmentId } = req.body;
-    
-    // Obtener el clientId desde el token
-    const clientId = req.user.clientId;
-    if (!clientId) {
-      return res.status(400).json({ message: 'El usuario no está vinculado a un cliente válido.' });
-    }
+  const { rating, comment, appointmentId } = req.body;
 
-    // Opcional: Verificar que el turno pertenezca al cliente y esté completado
-    if (appointmentId) {
-      const appointment = await Appointment.findOne({ where: { id: appointmentId, clientId } });
-      if (!appointment) {
-        return res.status(404).json({ message: 'Turno no encontrado o no pertenece a este cliente.' });
-      }
-      if (appointment.status !== 'Completado') {
-        return res.status(400).json({ message: 'Solo puedes calificar turnos completados.' });
-      }
-    }
+  const clientId = req.user.clientId;
+  if (!clientId) throw httpError(400, 'El usuario no está vinculado a un cliente válido.');
 
-    const newReview = await Review.create({
-      rating,
-      comment,
-      clientId,
-      appointmentId: appointmentId || null
-    });
+  const appointment = await Appointment.findOne({ where: { id: appointmentId, clientId } });
+  if (!appointment) throw httpError(404, 'Turno no encontrado o no pertenece a este cliente.');
+  if (appointment.status !== 'Completado') throw httpError(400, 'Solo puedes calificar turnos completados.');
 
-    res.status(201).json({ message: 'Reseña creada con éxito', review: newReview });
-  } catch (error) {
-    res.status(500).json({ message: 'Error al crear la reseña', error });
-  }
+  const existing = await Review.findOne({ where: { appointmentId } });
+  if (existing) throw httpError(409, 'Ya calificaste este servicio. ¡Gracias!');
+
+  const newReview = await Review.create({ rating, comment, clientId, appointmentId });
+  res.status(201).json({ message: 'Reseña creada con éxito', review: newReview });
 };
 
-// Obtener reseñas públicas para el Landing
+// Reseñas públicas para la landing: solo los campos necesarios
 export const getReviews = async (req, res) => {
-  try {
-    const reviews = await Review.findAll({
-      where: { showOnLanding: true },
-      include: [
-        {
-          model: Client,
-          attributes: ['name']
-        }
-      ],
-      order: [['createdAt', 'DESC']]
-    });
-    res.status(200).json(reviews);
-  } catch (error) {
-    res.status(500).json({ message: 'Error al obtener reseñas', error });
-  }
+  const reviews = await Review.findAll({
+    where: { showOnLanding: true },
+    attributes: ['id', 'rating', 'comment', 'createdAt'],
+    include: [{ model: Client, attributes: ['name'] }],
+    order: [['createdAt', 'DESC']],
+    limit: 20
+  });
+  res.status(200).json(reviews);
 };
 
-// Eliminar o moderar reseña (Sólo Admin)
 export const deleteReview = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const review = await Review.findByPk(id);
-    if (!review) {
-      return res.status(404).json({ message: 'Reseña no encontrada.' });
-    }
-
-    await review.destroy();
-    res.status(200).json({ message: 'Reseña eliminada con éxito' });
-  } catch (error) {
-    res.status(500).json({ message: 'Error al eliminar la reseña', error });
-  }
+  const review = await Review.findByPk(req.validParams.id);
+  if (!review) throw httpError(404, 'Reseña no encontrada.');
+  await review.destroy();
+  res.status(200).json({ message: 'Reseña eliminada con éxito' });
 };

@@ -1,8 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import api from '../api/axios';
+import React, { useState, useEffect, useContext } from 'react';
+import api, { getErrorMessage } from '../api/axios';
+import { AuthContext } from '../context/AuthContext';
 import { UserPlus, Search, Clock, Trash2 } from 'lucide-react';
 
 const ClientsBoard = () => {
+  const { user } = useContext(AuthContext);
+  const isAdmin = user?.role === 'Admin';
   const [clients, setClients] = useState([]);
   const [search, setSearch] = useState('');
   const [showModal, setShowModal] = useState(false);
@@ -33,7 +36,7 @@ const ClientsBoard = () => {
         const updatedClient = data.find(c => c.id === selectedClient.id);
         setSelectedClient(updatedClient || null);
       } catch (err) {
-        alert('Error al eliminar el turno.');
+        alert(getErrorMessage(err, 'Error al eliminar el turno.'));
       }
     }
   };
@@ -51,7 +54,7 @@ const ClientsBoard = () => {
       setNewClient({ name: '', phone: '', address: '', email: '' });
       fetchClients();
     } catch (e) {
-      alert('Error creando cliente');
+      alert(getErrorMessage(e, 'Error creando cliente'));
     }
   };
 
@@ -221,13 +224,15 @@ const ClientsBoard = () => {
                             }}>
                               {appt.status}
                             </span>
-                            <button 
-                              onClick={() => handleDeleteAppointment(appt.id)} 
-                              title="Eliminar Turno" 
-                              style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--danger)', display: 'flex', padding: 0 }}
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                            {isAdmin && (
+                              <button
+                                onClick={() => handleDeleteAppointment(appt.id)}
+                                title="Eliminar Turno"
+                                style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--danger)', display: 'flex', padding: 0 }}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
                           </div>
                         </div>
                         <p style={{ margin: '0 0 8px 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>

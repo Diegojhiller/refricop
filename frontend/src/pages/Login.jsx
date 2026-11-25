@@ -1,6 +1,6 @@
 import React, { useState, useContext } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import api from '../api/axios';
+import api, { getErrorMessage } from '../api/axios';
 import { AuthContext } from '../context/AuthContext';
 import { ShieldCheck, Lock, Mail } from 'lucide-react';
 import { ThemeToggle } from '../App';
@@ -18,7 +18,7 @@ const Login = () => {
       loginContext(data.user, data.token);
       navigate('/dashboard');
     } catch (error) {
-      alert('Error al iniciar sesión. Comprueba tus credenciales.');
+      alert(getErrorMessage(error, 'Error al iniciar sesión. Comprueba tus credenciales.'));
     }
   };
 

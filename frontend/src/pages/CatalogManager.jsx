@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react';
-import api from '../api/axios';
+import api, { getErrorMessage } from '../api/axios';
 import { AuthContext } from '../context/AuthContext';
 import { PackagePlus, Tag } from 'lucide-react';
 
@@ -55,7 +55,7 @@ const CatalogManager = () => {
       localStorage.setItem('refricop_replenish_requests', JSON.stringify(updated));
       alert('Solicitud de abastecimiento aprobada e inventario actualizado.');
     } catch (err) {
-      alert('Error al actualizar el inventario.');
+      alert(getErrorMessage(err, 'Error al actualizar el inventario.'));
     }
   };
 
@@ -86,7 +86,7 @@ const CatalogManager = () => {
       setNewItem({ name: '', category: 'General', defaultPrice: '', description: '', stock: 0 });
       fetchCatalog();
     } catch (e) {
-      alert('Error creando ítem (Solo Admins pueden crear)');
+      alert(getErrorMessage(e, 'Error creando ítem'));
     }
   };
 

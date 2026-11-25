@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import api from '../api/axios';
+import api, { getErrorMessage } from '../api/axios';
 import { UserPlus, User, Mail, Lock, Phone, MapPin } from 'lucide-react';
 import { ThemeToggle } from '../App';
 
@@ -16,22 +16,12 @@ const Register = () => {
     e.preventDefault();
     try {
       // Registramos al usuario como Cliente con sus datos de contacto
-      await api.post('/auth/register', { 
-        name, 
-        email, 
-        password, 
-        role: 'Client', 
-        phone, 
-        address 
-      });
+      // El rol lo decide el servidor (siempre Cliente)
+      await api.post('/auth/register', { name, email, password, phone, address });
       alert('Registro completado. Ahora puedes iniciar sesión.');
       navigate('/login');
     } catch (error) {
-      if (error.response && error.response.status === 400) {
-        alert('Ese correo ya está registrado.');
-      } else {
-        alert('Error conectando con el servidor. ¿Iniciaste la API Backend en puerto 5000?');
-      }
+      alert(getErrorMessage(error, 'No se pudo completar el registro.'));
     }
   };
 
@@ -124,6 +114,8 @@ const Register = () => {
                 style={{ paddingLeft: '40px', width: '100%' }}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                minLength={8}
+                placeholder="Mínimo 8 caracteres"
                 required
               />
             </div>

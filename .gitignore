@@ -17,6 +17,7 @@ android/
 .env.test.local
 .env.production.local
 .env.*
+!.env.example
 
 # Logs
 npm-debug.log*
@@ -35,3 +36,6 @@ logs/
 *.sw?
 .DS_Store
 Thumbs.db
+
+# Fotos subidas por usuarios
+uploads/

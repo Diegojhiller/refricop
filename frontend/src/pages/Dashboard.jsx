@@ -1,7 +1,7 @@
 import React, { useContext, useState, useEffect } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { Wrench, Calendar, Users, DollarSign, MapPin, Phone, Trash2, Camera, CheckCircle, ArrowUpRight, PlusCircle, Activity, Clock, TrendingUp, Snowflake } from 'lucide-react';
-import api from '../api/axios';
+import api, { getErrorMessage } from '../api/axios';
 import { Link } from 'react-router-dom';
 
 const StatCard = ({ title, value, icon, color, gradient, to }) => {
@@ -183,7 +183,7 @@ const Dashboard = () => {
       const { data } = await api.get('/appointments');
       setAppointments(data);
     } catch (err) {
-      alert('Error al solicitar el turno.');
+      alert(getErrorMessage(err, 'Error al solicitar el turno.'));
     }
   };
 
@@ -205,7 +205,7 @@ const Dashboard = () => {
       const { data } = await api.get('/appointments');
       setAppointments(data);
     } catch (err) {
-      alert('Error al enviar la reseña.');
+      alert(getErrorMessage(err, 'Error al enviar la reseña.'));
     }
   };
 
@@ -217,7 +217,7 @@ const Dashboard = () => {
         const { data } = await api.get('/dashboard/stats');
         setStats(data);
       } catch (err) {
-        alert('Error al eliminar el turno.');
+        alert(getErrorMessage(err, 'Error al eliminar el turno.'));
       }
     }
   };
@@ -229,7 +229,7 @@ const Dashboard = () => {
       const { data } = await api.get('/appointments');
       setAppointments(data);
     } catch (err) {
-      alert('Error al iniciar servicio');
+      alert(getErrorMessage(err, 'Error al iniciar servicio'));
     }
   };
 
@@ -319,7 +319,7 @@ const Dashboard = () => {
       setAppointments(data);
     } catch (err) {
       console.error(err);
-      alert('Error guardando el reporte del servicio.');
+      alert(getErrorMessage(err, 'Error guardando el reporte del servicio.'));
     }
   };
 
@@ -588,7 +588,12 @@ const Dashboard = () => {
 
                 {/* Acciones para Cliente */}
                 <div style={{ display: 'flex', gap: '8px' }}>
-                  {appt.status === 'Completado' && (
+                  {appt.status === 'Completado' && appt.Review && (
+                    <span style={{ fontSize: '0.85rem', color: 'var(--warning)', alignSelf: 'center' }}>
+                      {'★'.repeat(appt.Review.rating)}{'☆'.repeat(5 - appt.Review.rating)} Ya calificaste este servicio
+                    </span>
+                  )}
+                  {appt.status === 'Completado' && !appt.Review && (
                     <button 
                       onClick={() => { setReviewApptId(appt.id); setShowReviewModal(true); }}
                       className="btn-primary" 
@@ -607,7 +612,7 @@ const Dashboard = () => {
                             const { data } = await api.get('/appointments');
                             setAppointments(data);
                           } catch (err) {
-                            alert('Error al cancelar el turno.');
+                            alert(getErrorMessage(err, 'Error al cancelar el turno.'));
                           }
                         }
                       }}
@@ -798,7 +803,7 @@ const Dashboard = () => {
                     if (window.confirm("¿Seguro que deseas cancelar esta visita?")) {
                       api.put(`/appointments/${appt.id}`, { status: 'Cancelado' })
                         .then(() => api.get('/appointments').then(({ data }) => setAppointments(data)))
-                        .catch(() => alert('Error al cancelar turno'));
+                        .catch((err) => alert(getErrorMessage(err, 'Error al cancelar turno')));
                     }
                   }} style={{ fontSize: '0.85rem' }}>
                     Cancelar Visita

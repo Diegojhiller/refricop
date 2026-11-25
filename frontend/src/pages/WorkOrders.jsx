@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import api from '../api/axios';
+import api, { getErrorMessage, API_HOST } from '../api/axios';
 import { Camera, FilePlus2, CheckCircle2, Download, Trash2, Eye, Activity, Clock, CalendarDays, ChevronDown, ChevronUp, Plus } from 'lucide-react';
 import { generateQuotePDF } from '../utils/pdfGenerator';
 
@@ -61,7 +61,7 @@ const WorkOrders = () => {
       fetchWorks();
       alert('Orden de trabajo actualizada con éxito.');
     } catch (err) {
-      alert('Error al actualizar la orden de trabajo.');
+      alert(getErrorMessage(err, 'Error al actualizar la orden de trabajo.'));
     }
   };
 
@@ -226,7 +226,7 @@ const WorkOrders = () => {
       fetchAppointments();
     } catch (err) {
       console.error(err);
-      alert('Error guardando la orden de trabajo.');
+      alert(getErrorMessage(err, 'Error guardando la orden de trabajo.'));
     }
   };
 
@@ -783,8 +783,7 @@ const WorkOrders = () => {
                 <h4 style={{ fontSize: '0.95rem', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)' }}>Evidencias Fotográficas</h4>
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                   {selectedWork.RepairPhotos.map((photo, idx) => {
-                    const apiHost = `http://${window.location.hostname}:5000`;
-                    const photoUrl = photo.url.startsWith('http') ? photo.url : `${import.meta.env.VITE_API_URL || apiHost}${photo.url}`;
+                    const photoUrl = photo.url.startsWith('http') ? photo.url : `${API_HOST}${photo.url}`;
                     return (
                       <img 
                         key={idx} 

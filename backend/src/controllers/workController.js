@@ -1,478 +1,466 @@
 import { Appointment, RepairWork, RepairItem, RepairPhoto, Client, User, CustomerQuery, ServiceCatalog, FinanceTransaction, Review, sequelize } from '../models/index.js';
 import { Op } from 'sequelize';
+import { httpError } from '../utils/httpError.js';
+import { removeUploadedFiles } from '../middlewares/upload.js';
+import { emitNewAppointment } from '../socket.js';
+import { uploadPhotosSchema } from '../validation/schemas.js';
 
-// --- Turnos (Nuevos Endpoints) ---
+// ---------- Helpers de permisos ----------
+const isAdmin = (user) => user?.role === 'Admin';
+const isTechnician = (user) => user?.role === 'Technician';
+const isClient = (user) => user?.role === 'Client';
 
-// POST: Cliente solicita un turno
+// ¿El valor enviado cambia el valor actual? (para permitir que un formulario reenvíe datos sin cambios)
+const changes = (current, incoming) => {
+  if (incoming === undefined) return false;
+  if (current instanceof Date || incoming instanceof Date) {
+    const a = current ? new Date(current).getTime() : null;
+    const b = incoming ? new Date(incoming).getTime() : null;
+    return a !== b;
+  }
+  if (typeof current === 'string' && typeof incoming === 'number') return parseFloat(current) !== incoming;
+  return (current ?? null) !== (incoming ?? null);
+};
+
+const assertTechnicianExists = async (technicianId) => {
+  if (technicianId == null) return;
+  const tech = await User.findOne({ where: { id: technicianId, role: 'Technician' } });
+  if (!tech) throw httpError(400, 'El técnico seleccionado no existe');
+};
+
+const assertClientExists = async (clientId) => {
+  if (clientId == null) return;
+  const client = await Client.findByPk(clientId);
+  if (!client) throw httpError(400, 'El cliente seleccionado no existe');
+};
+
+// ---------- Turnos ----------
+
+// POST público: un visitante sin cuenta solicita un turno.
+// Nunca puede asignar técnico ni confirmar: siempre queda "Solicitado".
 export const bookAppointment = async (req, res) => {
-  try {
-    const { date, notes, clientName, clientPhone, clientAddress, latitude, longitude, technicianId, equipmentBrand, equipmentModel, equipmentFrigocalories } = req.body;
-    
-    const newAppointment = await Appointment.create({ 
-      date, 
-      notes, 
-      clientNameStr: clientName, 
-      clientPhoneStr: clientPhone, 
-      clientAddressStr: clientAddress,
-      latitude,
-      longitude,
-      technicianId: technicianId ? parseInt(technicianId) : null,
-      status: technicianId ? 'Confirmado' : 'Solicitado',
-      equipmentBrand,
-      equipmentModel,
-      equipmentFrigocalories
-    });
-    
-    const io = req.app.get('io');
-    if (io) {
-      io.emit('nueva_reserva', newAppointment);
-    }
-    
-    res.status(201).json(newAppointment);
-  } catch (error) {
-    res.status(500).json({ error: 'Error al reservar el turno', details: error.message });
-  }
+  const { date, notes, clientName, clientPhone, clientAddress, latitude, longitude, equipmentBrand, equipmentModel, equipmentFrigocalories } = req.body;
+
+  const newAppointment = await Appointment.create({
+    date,
+    notes,
+    clientNameStr: clientName,
+    clientPhoneStr: clientPhone,
+    clientAddressStr: clientAddress,
+    latitude,
+    longitude,
+    technicianId: null,
+    status: 'Solicitado',
+    equipmentBrand,
+    equipmentModel,
+    equipmentFrigocalories
+  });
+
+  await emitNewAppointment(req.app.get('io'), newAppointment);
+
+  // Al público solo se le devuelve lo mínimo
+  res.status(201).json({ id: newAppointment.id, date: newAppointment.date, status: newAppointment.status });
 };
 
-// PUT: Técnico confirma o edita un turno
-export const updateAppointment = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { status, clientId, date, notes, clientName, clientPhone, clientAddress, technicianId, equipmentBrand, equipmentModel, equipmentFrigocalories } = req.body;
-    const appointment = await Appointment.findByPk(id);
-    if (!appointment) return res.status(404).json({ error: 'Turno no encontrado' });
-
-    // Validar permisos para clientes
-    if (req.user && req.user.role === 'Client') {
-      if (appointment.clientId !== req.user.clientId) {
-        return res.status(403).json({ error: 'No tienes permisos para modificar este turno' });
-      }
-      // Solo puede cambiar a cancelado o modificar la fecha/notas si todavía no está en curso/completado
-      if (status !== undefined && status !== 'Cancelado') {
-        return res.status(403).json({ error: 'No puedes cambiar el estado a este valor' });
-      }
-    }
-
-    if (status !== undefined) appointment.status = status;
-    if (clientId !== undefined) appointment.clientId = clientId;
-    if (date !== undefined) appointment.date = date;
-    if (notes !== undefined) appointment.notes = notes;
-    if (clientName !== undefined) appointment.clientNameStr = clientName;
-    if (clientPhone !== undefined) appointment.clientPhoneStr = clientPhone;
-    if (clientAddress !== undefined) appointment.clientAddressStr = clientAddress;
-    if (technicianId !== undefined) appointment.technicianId = technicianId ? parseInt(technicianId) : null;
-    if (equipmentBrand !== undefined) appointment.equipmentBrand = equipmentBrand;
-    if (equipmentModel !== undefined) appointment.equipmentModel = equipmentModel;
-    if (equipmentFrigocalories !== undefined) appointment.equipmentFrigocalories = equipmentFrigocalories;
-
-    await appointment.save();
-    res.json(appointment);
-  } catch (error) {
-    res.status(500).json({ error: 'Error al actualizar el turno', details: error.message });
-  }
-};
-
-export const deleteAppointment = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const appointment = await Appointment.findByPk(id);
-    if (!appointment) return res.status(404).json({ error: 'Turno no encontrado' });
-
-    // Validar permisos para clientes
-    if (req.user && req.user.role === 'Client') {
-      if (appointment.clientId !== req.user.clientId) {
-        return res.status(403).json({ error: 'No tienes permisos para eliminar este turno' });
-      }
-    }
-
-    // Borrar todas las órdenes de trabajo asociadas si existen
-    const repairWorks = await RepairWork.findAll({ where: { appointmentId: id } });
-    for (const repairWork of repairWorks) {
-      await RepairPhoto.destroy({ where: { repairWorkId: repairWork.id } });
-      await RepairItem.destroy({ where: { repairWorkId: repairWork.id } });
-      await repairWork.destroy();
-    }
-
-    // Borrar reseñas vinculadas
-    await Review.destroy({ where: { appointmentId: id } });
-
-    await appointment.destroy();
-    res.json({ message: 'Turno eliminado correctamente' });
-  } catch (error) {
-    res.status(500).json({ error: 'Error al eliminar el turno', details: error.message });
-  }
-};
-
-// PUT: Modificar costo y estado de una orden de trabajo
-export const updateRepairWork = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { status, totalCost, diagnosis, equipmentType, equipmentBrand, equipmentModel, equipmentFrigocalories } = req.body;
-    const repair = await RepairWork.findByPk(id);
-    if (!repair) return res.status(404).json({ error: 'Orden de trabajo no encontrada' });
-
-    if (status !== undefined) repair.status = status;
-    if (totalCost !== undefined) repair.totalCost = parseFloat(totalCost) || 0;
-    if (diagnosis !== undefined) repair.diagnosis = diagnosis;
-    if (equipmentType !== undefined) repair.equipmentType = equipmentType;
-    if (equipmentBrand !== undefined) repair.equipmentBrand = equipmentBrand;
-    if (equipmentModel !== undefined) repair.equipmentModel = equipmentModel;
-    if (equipmentFrigocalories !== undefined) repair.equipmentFrigocalories = equipmentFrigocalories;
-
-    await repair.save();
-    res.json(repair);
-  } catch (error) {
-    res.status(500).json({ error: 'Error al actualizar la orden de trabajo', details: error.message });
-  }
-};
-
-
+// POST autenticado: Cliente solicita turno propio; Admin/Técnico agendan para un cliente
 export const createAppointment = async (req, res) => {
-  try {
-    const { date, notes, clientId, technicianId, equipmentBrand, equipmentModel, equipmentFrigocalories } = req.body;
-    
-    let finalClientId = clientId;
-    let finalStatus = 'Confirmado';
-    let finalTechnicianId = technicianId;
+  const { date, notes, clientId, technicianId, clientName, clientPhone, clientAddress, equipmentBrand, equipmentModel, equipmentFrigocalories } = req.body;
+  const user = req.user;
 
-    if (req.user && req.user.role === 'Client') {
-      finalClientId = req.user.clientId;
-      finalStatus = 'Solicitado';
-      finalTechnicianId = null;
-    }
+  const data = { date, notes, equipmentBrand, equipmentModel, equipmentFrigocalories };
 
-    const newAppointment = await Appointment.create({ 
-      date, 
-      notes, 
-      clientId: finalClientId, 
-      technicianId: finalTechnicianId, 
-      status: finalStatus,
-      equipmentBrand,
-      equipmentModel,
-      equipmentFrigocalories
+  if (isClient(user)) {
+    if (!user.clientId) throw httpError(400, 'El usuario no está vinculado a un cliente válido.');
+    Object.assign(data, { clientId: user.clientId, technicianId: null, status: 'Solicitado' });
+  } else {
+    // Un técnico que agenda sin elegir técnico se lo asigna a sí mismo
+    const finalTechnicianId = technicianId ?? (isTechnician(user) ? user.id : null);
+    await assertTechnicianExists(finalTechnicianId);
+    await assertClientExists(clientId);
+
+    if (!clientId && !clientName) throw httpError(400, 'Indica un cliente registrado o el nombre del cliente');
+
+    Object.assign(data, {
+      clientId: clientId ?? null,
+      clientNameStr: clientName ?? null,
+      clientPhoneStr: clientPhone ?? null,
+      clientAddressStr: clientAddress ?? null,
+      technicianId: finalTechnicianId,
+      status: finalTechnicianId ? 'Confirmado' : 'Solicitado'
     });
-
-    const io = req.app.get('io');
-    if (io) {
-      io.emit('nueva_reserva', newAppointment);
-    }
-
-    res.status(201).json(newAppointment);
-  } catch (error) {
-    res.status(500).json({ error: 'Error al crear el turno internamente', details: error.message });
   }
+
+  const newAppointment = await Appointment.create(data);
+  await emitNewAppointment(req.app.get('io'), newAppointment);
+
+  res.status(201).json(newAppointment);
+};
+
+// PUT: reglas por rol
+//  - Admin: puede modificar todo.
+//  - Técnico: solo turnos asignados a él; puede cambiar estado, notas y datos del equipo.
+//    No puede reasignar técnico/cliente, ni cambiar datos de contacto o fecha.
+//  - Cliente: solo sus turnos; puede cancelar si está Solicitado/Confirmado y editar
+//    fecha/notas/equipo mientras esté Solicitado. Nada más.
+export const updateAppointment = async (req, res) => {
+  const user = req.user;
+  const body = req.body;
+  const appointment = await Appointment.findByPk(req.validParams.id);
+  if (!appointment) throw httpError(404, 'Turno no encontrado');
+
+  const fieldMap = {
+    status: 'status',
+    clientId: 'clientId',
+    date: 'date',
+    notes: 'notes',
+    clientName: 'clientNameStr',
+    clientPhone: 'clientPhoneStr',
+    clientAddress: 'clientAddressStr',
+    technicianId: 'technicianId',
+    equipmentBrand: 'equipmentBrand',
+    equipmentModel: 'equipmentModel',
+    equipmentFrigocalories: 'equipmentFrigocalories'
+  };
+
+  // Campos que realmente cambian respecto al valor actual
+  const changed = Object.keys(fieldMap).filter(k => changes(appointment[fieldMap[k]], body[k]));
+
+  if (isClient(user)) {
+    if (!user.clientId || appointment.clientId !== user.clientId) {
+      throw httpError(403, 'No tienes permisos para modificar este turno');
+    }
+    const editable = appointment.status === 'Solicitado'
+      ? ['status', 'date', 'notes', 'equipmentBrand', 'equipmentModel', 'equipmentFrigocalories']
+      : ['status'];
+    const forbidden = changed.filter(k => !editable.includes(k));
+    if (forbidden.length) throw httpError(403, 'No puedes modificar estos datos del turno');
+
+    if (changed.includes('status')) {
+      if (body.status !== 'Cancelado') throw httpError(403, 'Solo puedes cancelar el turno');
+      if (!['Solicitado', 'Confirmado'].includes(appointment.status)) {
+        throw httpError(400, 'Este turno ya no se puede cancelar');
+      }
+    }
+    if (changed.includes('date') && body.date.getTime() < Date.now()) {
+      throw httpError(400, 'La fecha no puede estar en el pasado');
+    }
+  } else if (isTechnician(user)) {
+    if (appointment.technicianId !== user.id) {
+      throw httpError(403, 'Este turno no está asignado a ti');
+    }
+    const editable = ['status', 'notes', 'equipmentBrand', 'equipmentModel', 'equipmentFrigocalories'];
+    const forbidden = changed.filter(k => !editable.includes(k));
+    if (forbidden.length) throw httpError(403, 'Solo un administrador puede modificar cliente, técnico, contacto o fecha');
+  } else if (!isAdmin(user)) {
+    throw httpError(403, 'No tienes permisos');
+  }
+
+  if (changed.includes('technicianId')) await assertTechnicianExists(body.technicianId);
+  if (changed.includes('clientId')) await assertClientExists(body.clientId);
+
+  for (const k of changed) appointment[fieldMap[k]] = body[k];
+
+  await appointment.save();
+  res.json(appointment);
+};
+
+// DELETE: solo Admin (la ruta ya lo restringe). Todo en una transacción.
+export const deleteAppointment = async (req, res) => {
+  const { id } = req.validParams;
+  const appointment = await Appointment.findByPk(id);
+  if (!appointment) throw httpError(404, 'Turno no encontrado');
+
+  await sequelize.transaction(async (transaction) => {
+    const repairWorks = await RepairWork.findAll({ where: { appointmentId: id }, transaction });
+    for (const repairWork of repairWorks) {
+      await RepairPhoto.destroy({ where: { repairWorkId: repairWork.id }, transaction });
+      await RepairItem.destroy({ where: { repairWorkId: repairWork.id }, transaction });
+      await repairWork.destroy({ transaction });
+    }
+    await Review.destroy({ where: { appointmentId: id }, transaction });
+    await appointment.destroy({ transaction });
+  });
+
+  res.json({ message: 'Turno eliminado correctamente' });
 };
 
 export const getAppointments = async (req, res) => {
-  try {
-    const queryOptions = {
-      include: [
-        { model: Client, attributes: ['name', 'phone', 'address'] },
-        { model: User, attributes: ['name'] }
-      ],
-      order: [['date', 'ASC']]
-    };
+  const user = req.user;
+  const queryOptions = {
+    include: [
+      { model: Client, attributes: ['name', 'phone', 'address'] },
+      { model: User, attributes: ['id', 'name'] }
+    ],
+    order: [['date', 'ASC']]
+  };
 
-    // Si el usuario autenticado es técnico, sólo retornamos sus turnos asignados
-    if (req.user && req.user.role === 'Technician') {
-      queryOptions.where = { technicianId: req.user.id };
-    } else if (req.user && req.user.role === 'Client') {
-      queryOptions.where = { clientId: req.user.clientId };
-    }
-
-    const appointments = await Appointment.findAll(queryOptions);
-    res.status(200).json(appointments);
-  } catch (error) {
-    res.status(500).json({ error: 'Error al obtener turnos', details: error.message });
+  if (isTechnician(user)) {
+    queryOptions.where = { technicianId: user.id };
+  } else if (isClient(user)) {
+    if (!user.clientId) return res.status(200).json([]);
+    queryOptions.where = { clientId: user.clientId };
+    // El cliente necesita saber si ya calificó cada turno
+    queryOptions.include.push({ model: Review, attributes: ['id', 'rating'] });
   }
+
+  const appointments = await Appointment.findAll(queryOptions);
+  res.status(200).json(appointments);
 };
 
-// --- Sugerencias / Consultas ---
+// ---------- Consultas públicas ----------
 export const createQuery = async (req, res) => {
-  try {
-    const newQuery = await CustomerQuery.create(req.body);
-    res.status(201).json(newQuery);
-  } catch (error) {
-    res.status(500).json({ error: 'Error al enviar consulta', details: error.message });
-  }
+  const newQuery = await CustomerQuery.create(req.body);
+  res.status(201).json({ id: newQuery.id, message: 'Consulta enviada' });
 };
 
 export const getQueries = async (req, res) => {
-  try {
-    const queries = await CustomerQuery.findAll({ order: [['createdAt', 'DESC']] });
-    res.status(200).json(queries);
-  } catch (error) {
-    res.status(500).json({ error: 'Error al obtener consultas', details: error.message });
-  }
+  const queries = await CustomerQuery.findAll({ order: [['createdAt', 'DESC']] });
+  res.status(200).json(queries);
 };
 
-// --- Trabajos / Órdenes ---
+// ---------- Órdenes de trabajo ----------
+
+// Carga la orden con su turno y verifica que el técnico sea el asignado
+const loadWorkForUser = async (id, user, options = {}) => {
+  const work = await RepairWork.findByPk(id, { include: [{ model: Appointment }], ...options });
+  if (!work) throw httpError(404, 'Orden de trabajo no encontrada');
+  if (isTechnician(user) && work.Appointment?.technicianId !== user.id) {
+    throw httpError(403, 'Esta orden no pertenece a tus turnos');
+  }
+  return work;
+};
+
+// Los precios y el stock se calculan en el servidor a partir del catálogo.
+// Solo un Admin puede aplicar un precio distinto (p. ej. un descuento).
 export const createRepairWork = async (req, res) => {
-  const transaction = await sequelize.transaction();
-  try {
-    const { appointmentId, equipmentType, equipmentBrand, equipmentModel, equipmentFrigocalories, diagnosis, status, items } = req.body;
-    
-    const repair = await RepairWork.create({
-      appointmentId,
-      equipmentType,
-      equipmentBrand,
-      equipmentModel,
-      equipmentFrigocalories,
-      diagnosis,
-      status
+  const user = req.user;
+  const { appointmentId, equipmentType, equipmentBrand, equipmentModel, equipmentFrigocalories, diagnosis, status, items } = req.body;
+
+  const repair = await sequelize.transaction(async (transaction) => {
+    const appointment = await Appointment.findByPk(appointmentId, { transaction });
+    if (!appointment) throw httpError(404, 'Turno no encontrado');
+    if (isTechnician(user) && appointment.technicianId !== user.id) {
+      throw httpError(403, 'Este turno no está asignado a ti');
+    }
+    if (appointment.status === 'Cancelado') throw httpError(400, 'No se puede crear una orden para un turno cancelado');
+
+    const existing = await RepairWork.findOne({ where: { appointmentId }, transaction });
+    if (existing) throw httpError(409, 'Este turno ya tiene una orden de trabajo');
+
+    const work = await RepairWork.create({
+      appointmentId, equipmentType, equipmentBrand, equipmentModel, equipmentFrigocalories, diagnosis, status
     }, { transaction });
 
-    let calcTotalCost = 0;
-    if (items && items.length > 0) {
-      for (const item of items) {
-        await RepairItem.create({
-          quantity: item.quantity,
-          priceApplied: item.priceApplied,
-          repairWorkId: repair.id,
-          serviceCatalogId: item.serviceCatalogId
-        }, { transaction });
+    let totalCost = 0;
+    for (const item of items) {
+      // Bloqueo de fila: evita que dos órdenes simultáneas descuenten el mismo stock
+      const catItem = await ServiceCatalog.findByPk(item.serviceCatalogId, { transaction, lock: transaction.LOCK.UPDATE });
+      if (!catItem) throw httpError(400, `El ítem de catálogo #${item.serviceCatalogId} no existe`);
 
-        // Update Stock
-        if (item.serviceCatalogId) {
-          const catItem = await ServiceCatalog.findByPk(item.serviceCatalogId, { transaction });
-          if(catItem && catItem.category !== 'General') { // No descontar servicios o mano de obra gral
-             catItem.stock = catItem.stock - item.quantity;
-             await catItem.save({ transaction });
-          }
+      const price = isAdmin(user) && item.priceApplied !== undefined
+        ? item.priceApplied
+        : parseFloat(catItem.defaultPrice);
+
+      // Los servicios "General" (mano de obra) no manejan stock
+      if (catItem.category !== 'General') {
+        if (catItem.stock < item.quantity) {
+          throw httpError(400, `Stock insuficiente de "${catItem.name}" (disponible: ${catItem.stock})`);
         }
-
-        calcTotalCost += (item.priceApplied * item.quantity);
+        catItem.stock -= item.quantity;
+        await catItem.save({ transaction });
       }
+
+      await RepairItem.create({
+        quantity: item.quantity,
+        priceApplied: price,
+        repairWorkId: work.id,
+        serviceCatalogId: catItem.id
+      }, { transaction });
+
+      totalCost += price * item.quantity;
     }
 
-    repair.totalCost = calcTotalCost;
-    await repair.save({ transaction });
-    await transaction.commit();
-    res.status(201).json(repair);
-  } catch (error) {
-    await transaction.rollback();
-    res.status(500).json({ error: 'Error al crear la orden', details: error.message });
-  }
+    work.totalCost = Math.round(totalCost * 100) / 100;
+    await work.save({ transaction });
+    return work;
+  });
+
+  res.status(201).json(repair);
 };
 
 export const getRepairWorks = async (req, res) => {
-  try {
-    const works = await RepairWork.findAll({
-      include: [
-        { 
-          model: RepairItem,
-          include: [{ model: ServiceCatalog }]
-        },
-        { model: RepairPhoto },
-        { 
-          model: Appointment, 
-          include: [{ model: Client, attributes: ['name', 'address'] }] 
-        }
-      ]
-    });
-    res.status(200).json(works);
-  } catch (error) {
-    res.status(500).json({ error: 'Error al obtener la orden de trabajo', details: error.message });
+  const appointmentInclude = {
+    model: Appointment,
+    include: [{ model: Client, attributes: ['name', 'address'] }]
+  };
+  // El técnico solo ve las órdenes de sus turnos
+  if (isTechnician(req.user)) {
+    appointmentInclude.where = { technicianId: req.user.id };
+    appointmentInclude.required = true;
   }
+
+  const works = await RepairWork.findAll({
+    include: [
+      { model: RepairItem, include: [{ model: ServiceCatalog }] },
+      { model: RepairPhoto },
+      appointmentInclude
+    ],
+    order: [['createdAt', 'DESC']]
+  });
+  res.status(200).json(works);
+};
+
+// PUT: el técnico puede actualizar estado, diagnóstico y equipo de SUS órdenes.
+// El costo total solo lo modifica un Admin.
+export const updateRepairWork = async (req, res) => {
+  const user = req.user;
+  const repair = await loadWorkForUser(req.validParams.id, user);
+  const { status, totalCost, diagnosis, equipmentType, equipmentBrand, equipmentModel, equipmentFrigocalories } = req.body;
+
+  if (!isAdmin(user) && changes(repair.totalCost, totalCost)) {
+    throw httpError(403, 'Solo un administrador puede modificar el costo total');
+  }
+
+  if (status !== undefined) repair.status = status;
+  if (isAdmin(user) && totalCost !== undefined) repair.totalCost = totalCost;
+  if (diagnosis !== undefined) repair.diagnosis = diagnosis;
+  if (equipmentType !== undefined) repair.equipmentType = equipmentType;
+  if (equipmentBrand !== undefined) repair.equipmentBrand = equipmentBrand;
+  if (equipmentModel !== undefined) repair.equipmentModel = equipmentModel;
+  if (equipmentFrigocalories !== undefined) repair.equipmentFrigocalories = equipmentFrigocalories;
+
+  await repair.save();
+  res.json(repair);
 };
 
 export const uploadPhotos = async (req, res) => {
+  const files = req.files || [];
   try {
-    const { repairWorkId } = req.body; 
+    if (files.length === 0) throw httpError(400, 'No se subieron archivos');
+    const { repairWorkId } = uploadPhotosSchema.parse(req.body ?? {});
+    await loadWorkForUser(repairWorkId, req.user);
 
-    if (!req.files || req.files.length === 0) {
-      return res.status(400).json({ message: 'No se subieron archivos' });
-    }
-
-    const savedPhotos = [];
-    for (const file of req.files) {
-      const photo = await RepairPhoto.create({
-        url: `/uploads/${file.filename}`,
-        repairWorkId,
-      });
-      savedPhotos.push(photo);
-    }
+    const savedPhotos = await RepairPhoto.bulkCreate(
+      files.map(file => ({ url: `/uploads/${file.filename}`, repairWorkId }))
+    );
     res.status(201).json({ message: 'Fotos subidas', photos: savedPhotos });
-  } catch (error) {
-    res.status(500).json({ error: 'Error al procesar fotografías', details: error.message });
+  } catch (err) {
+    // Si la petición se rechaza, no dejar archivos huérfanos en disco
+    await removeUploadedFiles(files);
+    throw err;
   }
 };
 
-// --- Finanzas ---
+// ---------- Finanzas ----------
 export const getFinances = async (req, res) => {
-  try {
-    const today = new Date();
-    const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+  const today = new Date();
+  const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
 
-    const completedWorks = await RepairWork.findAll({
-      where: { status: 'Finalizado' },
-      attributes: ['totalCost', 'updatedAt', 'equipmentType']
-    });
+  const completedWorks = await RepairWork.findAll({
+    where: { status: 'Finalizado' },
+    attributes: ['totalCost', 'updatedAt', 'equipmentType']
+  });
 
-    const manualTransactions = await FinanceTransaction.findAll({
-      order: [['date', 'DESC']]
-    });
+  const manualTransactions = await FinanceTransaction.findAll({ order: [['date', 'DESC']] });
 
-    let totalHistorico = 0;
-    let totalMensual = 0;
+  let totalHistorico = 0;
+  let totalMensual = 0;
 
-    // Sumar órdenes de trabajo
-    completedWorks.forEach(w => {
-      const cost = parseFloat(w.totalCost) || 0;
-      totalHistorico += cost;
-      if(new Date(w.updatedAt) >= startOfMonth) {
-        totalMensual += cost;
-      }
-    });
+  completedWorks.forEach(w => {
+    const cost = parseFloat(w.totalCost) || 0;
+    totalHistorico += cost;
+    if (new Date(w.updatedAt) >= startOfMonth) totalMensual += cost;
+  });
 
-    // Sumar/restar movimientos de caja manuales
-    manualTransactions.forEach(t => {
-      const amt = parseFloat(t.amount) || 0;
-      const val = t.type === 'Ingreso' ? amt : -amt;
-      totalHistorico += val;
-      if (new Date(t.date) >= startOfMonth) {
-        totalMensual += val;
-      }
-    });
+  manualTransactions.forEach(t => {
+    const amt = parseFloat(t.amount) || 0;
+    const val = t.type === 'Ingreso' ? amt : -amt;
+    totalHistorico += val;
+    if (new Date(t.date) >= startOfMonth) totalMensual += val;
+  });
 
-    res.status(200).json({ 
-      totalHistorico, 
-      totalMensual, 
-      trabajosFinalizados: completedWorks.length,
-      completedWorks,
-      manualTransactions
-    });
-  } catch (error) {
-    res.status(500).json({ error: 'Error obteniendo contabilidad', details: error.message });
-  }
+  res.status(200).json({
+    totalHistorico,
+    totalMensual,
+    trabajosFinalizados: completedWorks.length,
+    completedWorks,
+    manualTransactions
+  });
 };
 
 export const getFinanceTransactions = async (req, res) => {
-  try {
-    const transactions = await FinanceTransaction.findAll({ order: [['date', 'DESC']] });
-    res.status(200).json(transactions);
-  } catch (error) {
-    res.status(500).json({ error: 'Error al obtener movimientos de caja', details: error.message });
-  }
+  const transactions = await FinanceTransaction.findAll({ order: [['date', 'DESC']] });
+  res.status(200).json(transactions);
 };
 
 export const createFinanceTransaction = async (req, res) => {
-  try {
-    const { description, amount, type, date } = req.body;
-    const transaction = await FinanceTransaction.create({
-      description,
-      amount: parseFloat(amount) || 0,
-      type,
-      date: date ? new Date(date) : new Date()
-    });
-    res.status(201).json(transaction);
-  } catch (error) {
-    res.status(500).json({ error: 'Error al crear movimiento de caja', details: error.message });
-  }
+  const { description, amount, type, date } = req.body;
+  const transaction = await FinanceTransaction.create({
+    description,
+    amount,
+    type,
+    date: date ?? new Date()
+  });
+  res.status(201).json(transaction);
 };
 
 export const updateFinanceTransaction = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { description, amount, type, date } = req.body;
-    const transaction = await FinanceTransaction.findByPk(id);
-    if (!transaction) return res.status(404).json({ error: 'Movimiento no encontrado' });
-
-    if (description !== undefined) transaction.description = description;
-    if (amount !== undefined) transaction.amount = parseFloat(amount) || 0;
-    if (type !== undefined) transaction.type = type;
-    if (date !== undefined) transaction.date = new Date(date);
-
-    await transaction.save();
-    res.status(200).json(transaction);
-  } catch (error) {
-    res.status(500).json({ error: 'Error al actualizar movimiento de caja', details: error.message });
-  }
+  const transaction = await FinanceTransaction.findByPk(req.validParams.id);
+  if (!transaction) throw httpError(404, 'Movimiento no encontrado');
+  await transaction.update(req.body);
+  res.status(200).json(transaction);
 };
 
 export const deleteFinanceTransaction = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const transaction = await FinanceTransaction.findByPk(id);
-    if (!transaction) return res.status(404).json({ error: 'Movimiento no encontrado' });
-
-    await transaction.destroy();
-    res.status(200).json({ message: 'Movimiento eliminado correctamente' });
-  } catch (error) {
-    res.status(500).json({ error: 'Error al eliminar movimiento de caja', details: error.message });
-  }
+  const transaction = await FinanceTransaction.findByPk(req.validParams.id);
+  if (!transaction) throw httpError(404, 'Movimiento no encontrado');
+  await transaction.destroy();
+  res.status(200).json({ message: 'Movimiento eliminado correctamente' });
 };
 
-// --- Estadísticas del Dashboard ---
+// ---------- Estadísticas del Dashboard ----------
 export const getDashboardStats = async (req, res) => {
-  try {
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const todayEnd = new Date();
+  todayEnd.setHours(23, 59, 59, 999);
 
-    // Órdenes Activas: en progreso o esperando repuestos
-    const activeWorksCount = await RepairWork.count({
-      where: {
-        status: {
-          [Op.in]: ['En Progreso', 'Esperando Repuestos']
-        }
-      }
-    });
+  const activeWorksCount = await RepairWork.count({
+    where: { status: { [Op.in]: ['En Progreso', 'Esperando Repuestos'] } }
+  });
 
-    // Turnos hoy
-    const appointmentsTodayCount = await Appointment.count({
-      where: {
-        date: {
-          [Op.between]: [todayStart, todayEnd]
-        }
-      }
-    });
+  const appointmentsTodayCount = await Appointment.count({
+    where: { date: { [Op.between]: [todayStart, todayEnd] } }
+  });
 
-    // Clientes registrados
-    const registeredClientsCount = await Client.count();
+  const registeredClientsCount = await Client.count();
 
-    // Ingresos estimados (ingresos de este mes)
-    const today = new Date();
-    const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-    
-    const completedWorks = await RepairWork.findAll({
-      where: { status: 'Finalizado' },
-      attributes: ['totalCost', 'updatedAt']
-    });
+  const startOfMonth = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1);
+  const completedWorks = await RepairWork.findAll({
+    where: { status: 'Finalizado' },
+    attributes: ['totalCost', 'updatedAt']
+  });
 
-    let estimatedRevenue = 0;
-    completedWorks.forEach(w => {
-      if (new Date(w.updatedAt) >= startOfMonth) {
-        estimatedRevenue += parseFloat(w.totalCost) || 0;
-      }
-    });
+  let estimatedRevenue = 0;
+  completedWorks.forEach(w => {
+    if (new Date(w.updatedAt) >= startOfMonth) estimatedRevenue += parseFloat(w.totalCost) || 0;
+  });
 
-    // Próximos turnos (próximos 5 turnos solicitados, confirmados o en curso a partir de hoy)
-    const upcomingAppointments = await Appointment.findAll({
-      where: {
-        status: {
-          [Op.in]: ['Solicitado', 'Confirmado', 'En Curso']
-        },
-        date: {
-          [Op.gte]: todayStart
-        }
-      },
-      include: [
-        { model: Client, attributes: ['name'] }
-      ],
-      order: [['date', 'ASC']],
-      limit: 5
-    });
+  const upcomingAppointments = await Appointment.findAll({
+    where: {
+      status: { [Op.in]: ['Solicitado', 'Confirmado', 'En Curso'] },
+      date: { [Op.gte]: todayStart }
+    },
+    include: [{ model: Client, attributes: ['name'] }],
+    order: [['date', 'ASC']],
+    limit: 5
+  });
 
-    res.status(200).json({
-      activeWorksCount,
-      appointmentsTodayCount,
-      registeredClientsCount,
-      estimatedRevenue,
-      upcomingAppointments
-    });
-  } catch (error) {
-    res.status(500).json({ error: 'Error al obtener estadísticas del dashboard', details: error.message });
-  }
+  res.status(200).json({
+    activeWorksCount,
+    appointmentsTodayCount,
+    registeredClientsCount,
+    estimatedRevenue,
+    upcomingAppointments
+  });
 };

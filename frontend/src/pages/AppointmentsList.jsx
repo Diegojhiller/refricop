@@ -1,15 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import { useLocation } from 'react-router-dom';
-import api from '../api/axios.js';
+import api, { getErrorMessage } from '../api/axios.js';
+import { AuthContext } from '../context/AuthContext';
 import { Calendar, CheckCircle, Edit, CalendarPlus, MapPin, UserCheck, Trash2 } from 'lucide-react';
 
 const AppointmentsList = () => {
+  const { user } = useContext(AuthContext);
+  const isAdmin = user?.role === 'Admin';
   const [appointments, setAppointments] = useState([]);
   const [showModal, setShowModal] = useState(false);
   
   const [selectedDay, setSelectedDay] = useState('');
   const [selectedTime, setSelectedTime] = useState('');
   const [newTurn, setNewTurn] = useState({ clientName: '', clientPhone: '', clientAddress: '' });
+  // ID del cliente registrado elegido en el autocompletado (null = cliente nuevo/sin cuenta)
+  const [selectedClientId, setSelectedClientId] = useState(null);
   const [selectedSymptom, setSelectedSymptom] = useState('');
   const [additionalNotes, setAdditionalNotes] = useState('');
   const [equipmentBrand, setEquipmentBrand] = useState('');
@@ -66,22 +71,28 @@ const AppointmentsList = () => {
   const handleEditSubmit = async (e) => {
     e.preventDefault();
     try {
-      await api.put(`/appointments/${editForm.id}`, {
-        clientName: editForm.clientName,
-        clientPhone: editForm.clientPhone,
-        clientAddress: editForm.clientAddress,
-        date: new Date(editForm.date).toISOString(),
+      // El técnico solo puede modificar estado, notas y datos del equipo
+      const payload = {
         notes: editForm.notes,
-        technicianId: editForm.technicianId ? parseInt(editForm.technicianId) : null,
         status: editForm.status,
         equipmentBrand: editForm.equipmentBrand,
         equipmentModel: editForm.equipmentModel,
         equipmentFrigocalories: editForm.equipmentFrigocalories
-      });
+      };
+      if (isAdmin) {
+        Object.assign(payload, {
+          clientName: editForm.clientName,
+          clientPhone: editForm.clientPhone,
+          clientAddress: editForm.clientAddress,
+          date: new Date(editForm.date).toISOString(),
+          technicianId: editForm.technicianId ? parseInt(editForm.technicianId) : null
+        });
+      }
+      await api.put(`/appointments/${editForm.id}`, payload);
       setEditingAppointment(null);
       fetchAppointments();
     } catch (err) {
-      alert('Error al actualizar el turno');
+      alert(getErrorMessage(err, 'Error al actualizar el turno'));
     }
   };
 
@@ -141,7 +152,7 @@ const AppointmentsList = () => {
       await api.put(`/appointments/${id}`, { status: 'Confirmado' });
       fetchAppointments();
     } catch (e) {
-      alert('Error confirmando el turno');
+      alert(getErrorMessage(e, 'Error confirmando el turno'));
     }
   };
 
@@ -152,13 +163,14 @@ const AppointmentsList = () => {
         alert('Turno eliminado correctamente.');
         setAppointments(prev => prev.filter(a => a.id !== id));
       } catch (err) {
-        alert('Error al eliminar el turno.');
+        alert(getErrorMessage(err, 'Error al eliminar el turno.'));
       }
     }
   };
 
   const handleClientNameChange = (val) => {
     setNewTurn({ ...newTurn, clientName: val });
+    setSelectedClientId(null);
     if (val.trim().length > 1) {
       const filtered = clients.filter(c => 
         c.name.toLowerCase().includes(val.toLowerCase())
@@ -177,6 +189,7 @@ const AppointmentsList = () => {
       clientPhone: client.phone,
       clientAddress: client.address
     });
+    setSelectedClientId(client.id);
     setShowSuggestions(false);
   };
 
@@ -190,8 +203,10 @@ const AppointmentsList = () => {
       : selectedSymptom;
     
     try {
-      await api.post('/appointments/book', { 
-        ...newTurn, 
+      // Endpoint autenticado: el público ya no puede asignar técnico ni confirmar turnos
+      await api.post('/appointments', {
+        ...newTurn,
+        clientId: selectedClientId,
         notes: finalNotes,
         date: finalDate,
         technicianId: assignedTechnicianId ? parseInt(assignedTechnicianId) : null,
@@ -201,6 +216,7 @@ const AppointmentsList = () => {
       });
       setShowModal(false);
       setNewTurn({ clientName: '', clientPhone: '', clientAddress: '' });
+      setSelectedClientId(null);
       setSelectedSymptom('');
       setAdditionalNotes('');
       setEquipmentBrand('');
@@ -211,7 +227,7 @@ const AppointmentsList = () => {
       setSelectedTime('');
       fetchAppointments();
     } catch (e) {
-      alert('Error al agendar el turno');
+      alert(getErrorMessage(e, 'Error al agendar el turno'));
     }
   };
 
@@ -437,9 +453,11 @@ const AppointmentsList = () => {
                       <button onClick={() => handleOpenEditModal(a)} title="Editar Turno" style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--accent-blue)' }}>
                         <Edit size={18} />
                       </button>
-                      <button onClick={() => handleDeleteAppointment(a.id)} title="Eliminar Turno" style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--danger)' }}>
-                        <Trash2 size={18} />
-                      </button>
+                      {isAdmin && (
+                        <button onClick={() => handleDeleteAppointment(a.id)} title="Eliminar Turno" style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--danger)' }}>
+                          <Trash2 size={18} />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -464,19 +482,19 @@ const AppointmentsList = () => {
             <form onSubmit={handleEditSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div className="input-group">
                 <label>Nombre del Cliente</label>
-                <input type="text" className="input-field" value={editForm.clientName} onChange={e => setEditForm({...editForm, clientName: e.target.value})} required />
+                <input type="text" className="input-field" value={editForm.clientName} onChange={e => setEditForm({...editForm, clientName: e.target.value})} required disabled={!isAdmin} />
               </div>
               <div className="input-group">
                 <label>Celular</label>
-                <input type="text" className="input-field" value={editForm.clientPhone} onChange={e => setEditForm({...editForm, clientPhone: e.target.value})} required />
+                <input type="text" className="input-field" value={editForm.clientPhone} onChange={e => setEditForm({...editForm, clientPhone: e.target.value})} required disabled={!isAdmin} />
               </div>
               <div className="input-group">
                 <label>Domicilio</label>
-                <input type="text" className="input-field" value={editForm.clientAddress} onChange={e => setEditForm({...editForm, clientAddress: e.target.value})} required />
+                <input type="text" className="input-field" value={editForm.clientAddress} onChange={e => setEditForm({...editForm, clientAddress: e.target.value})} required disabled={!isAdmin} />
               </div>
               <div className="input-group">
                 <label>Fecha y Hora</label>
-                <input type="datetime-local" className="input-field" value={editForm.date} onChange={e => setEditForm({...editForm, date: e.target.value})} required />
+                <input type="datetime-local" className="input-field" value={editForm.date} onChange={e => setEditForm({...editForm, date: e.target.value})} required disabled={!isAdmin} />
               </div>
               <div className="input-group">
                 <label>Autocompletar Síntoma Común (Opcional)</label>
@@ -536,7 +554,7 @@ const AppointmentsList = () => {
               )}
               <div className="input-group">
                 <label>Técnico Asignado</label>
-                <select className="input-field" value={editForm.technicianId} onChange={e => setEditForm({...editForm, technicianId: e.target.value})}>
+                <select className="input-field" value={editForm.technicianId} onChange={e => setEditForm({...editForm, technicianId: e.target.value})} disabled={!isAdmin}>
                   <option value="">-- Sin asignar --</option>
                   {technicians.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>

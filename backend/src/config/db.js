@@ -26,13 +26,14 @@ if (process.env.MYSQL_ADDON_URI) {
 const connectDB = async () => {
   try {
     await sequelize.authenticate();
-    console.log('MySQL 연결! (Database connected successfully)');
+    console.log('Base de datos conectada correctamente.');
   } catch (error) {
     if (error.original && error.original.code === 'ER_BAD_DB_ERROR') {
-      console.warn(`WARNING: La base de datos '${process.env.DB_NAME}' no existe. Por favor creala localmente en tu gestor MySQL usando: CREATE DATABASE ${process.env.DB_NAME};`);
+      console.error(`La base de datos '${process.env.DB_NAME}' no existe. Créala con: CREATE DATABASE ${process.env.DB_NAME};`);
     } else {
-      console.error('No se pudo conectar a la base de datos:', error);
+      console.error('No se pudo conectar a la base de datos:', error.message);
     }
+    process.exit(1);
   }
 };
 
