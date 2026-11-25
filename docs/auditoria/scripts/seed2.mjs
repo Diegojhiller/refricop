@@ -1,0 +1,23 @@
+const B = 'http://localhost:5000/api';
+const j = async (m, p, body, t) => { const r = await fetch(B + p, { method: m, headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: 'Bearer ' + t } : {}) }, body: body ? JSON.stringify(body) : undefined }); return r.json().catch(() => null); };
+const login = async e => j('POST', '/auth/login', { email: e, password: 'Prueba123' });
+const A = (await login('admin@refri.test')).token;
+await j('POST', '/users', { name: 'Martín Gómez', email: 'tec1@refri.test', password: 'Prueba123', role: 'Technician' }, A);
+await j('POST', '/users', { name: 'Lucas Ferreyra', email: 'tec2@refri.test', password: 'Prueba123', role: 'Technician' }, A);
+await j('POST', '/auth/register', { name: 'Ana Rodríguez', email: 'ana@refri.test', password: 'Prueba123', phone: '+54 9 351 600-1111', address: 'Bv. San Juan 450, Córdoba' });
+await j('POST', '/auth/register', { name: 'Carlos Paz', email: 'carlos@refri.test', password: 'Prueba123', phone: '+54 9 351 600-2222', address: 'Colón 1200, Córdoba' });
+const T1 = await login('tec1@refri.test'), ana = await login('ana@refri.test');
+const cats = [['Carga de gas R410A', 'Aire Split', 45000, 8], ['Capacitor 35uF', 'Aire Split', 12000, 4], ['Bomba de desagote', 'Lavarropas Frontal', 28000, 3], ['Visita técnica / diagnóstico', 'General', 15000, 0], ['Limpieza integral split', 'General', 35000, 0]];
+const ci = []; for (const [n, c, p, s] of cats) ci.push(await j('POST', '/catalog', { name: n, category: c, defaultPrice: p, stock: s }, A));
+const d = (days, h) => { const x = new Date(); x.setDate(x.getDate() + days); x.setHours(h, 0, 0, 0); return x.toISOString(); };
+await j('POST', '/appointments', { date: d(1, 10), notes: 'Split no enfría / no calienta', clientId: ana.user.clientId, technicianId: T1.user.id, equipmentBrand: 'BGH', equipmentModel: 'Silent Air', equipmentFrigocalories: '3000' }, A);
+await j('POST', '/appointments', { date: d(2, 15), notes: 'Lavarropas no desagota (se queda con agua)', clientId: ana.user.clientId, technicianId: T1.user.id }, A);
+await j('POST', '/appointments', { date: d(3, 11), notes: 'Split pierde agua (gotea por dentro)' }, ana.token);
+await j('POST', '/appointments/book', { date: d(2, 9), clientName: 'Roberto Sosa', clientPhone: '351 444-5555', clientAddress: 'Duarte Quirós 900', notes: 'Split hace un ruido extraño o vibra', equipmentBrand: 'Samsung' });
+// Un servicio terminado (para historial y reseña)
+const done = await j('POST', '/appointments', { date: d(1, 17), notes: 'Split no enciende / no responde', clientId: ana.user.clientId, technicianId: T1.user.id }, A);
+await j('POST', '/works', { appointmentId: done.id, equipmentType: 'Aire Split', equipmentBrand: 'LG', diagnosis: 'Capacitor quemado. Reemplazado.', status: 'Finalizado', items: [{ serviceCatalogId: ci[3].id, quantity: 1 }, { serviceCatalogId: ci[1].id, quantity: 1 }] }, T1.token);
+await j('PUT', '/appointments/' + done.id, { status: 'Completado' }, T1.token);
+await j('POST', '/reviews', { rating: 5, comment: 'Vinieron puntuales y dejaron todo limpio. Muy recomendables.', appointmentId: done.id }, ana.token);
+await j('POST', '/finances/transactions', { description: 'Compra de gas R410A', amount: 60000, type: 'Egreso' }, A);
+console.log('seed ok');
