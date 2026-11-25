@@ -18,6 +18,7 @@ import WorkOrders from './pages/WorkOrders';
 import BookAppointment from './pages/BookAppointment';
 import AppointmentsList from './pages/AppointmentsList';
 import FinanceDashboard from './pages/FinanceDashboard';
+import TeamManager from './pages/TeamManager';
 
 import { io } from 'socket.io-client';
 import api, { API_HOST } from './api/axios';
@@ -206,6 +207,7 @@ const App = () => {
           <Route path="/works" element={<PrivateLayout roles={STAFF}><WorkOrders /></PrivateLayout>} />
           <Route path="/catalog" element={<PrivateLayout><CatalogManager /></PrivateLayout>} />
           <Route path="/finances" element={<PrivateLayout roles={ADMIN}><FinanceDashboard /></PrivateLayout>} />
+          <Route path="/team" element={<PrivateLayout roles={ADMIN}><TeamManager /></PrivateLayout>} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

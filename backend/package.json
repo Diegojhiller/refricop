@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
-    "create-user": "node src/scripts/createUser.js"
+    "create-user": "node src/scripts/createUser.js",
+    "link-clients": "node src/scripts/linkClients.js"
   },
   "keywords": [],
   "author": "",

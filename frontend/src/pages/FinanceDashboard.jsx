@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import api, { getErrorMessage } from '../api/axios.js';
 import { DollarSign, TrendingUp, Briefcase, Target, Edit3, Plus, Trash2 } from 'lucide-react';
-import { notifyError } from '../utils/notify';
+import { notifyError, notifySuccess } from '../utils/notify';
+import { toLocalDateInput, formatMoney, formatDate } from '../utils/format';
 import { confirmDialog } from '../utils/confirm';
 
 const FinanceDashboard = () => {
-  const [finances, setFinances] = useState({ totalHistorico: 0, totalMensual: 0, trabajosFinalizados: 0, completedWorks: [], manualTransactions: [] });
+  const [finances, setFinances] = useState({ month: { income: 0, worksIncome: 0, manualIncome: 0, expenses: 0, net: 0, worksCount: 0, byEquipment: [] }, historicNet: 0, manualTransactions: [], monthlyGoal: null });
   const [loading, setLoading] = useState(true);
-  const [monthlyGoal, setMonthlyGoal] = useState(() => Number(localStorage.getItem('refricop_monthly_goal')) || 1500000);
+  const DEFAULT_GOAL = 1500000;
   const [isEditingGoal, setIsEditingGoal] = useState(false);
   const [newGoalVal, setNewGoalVal] = useState('');
 
@@ -18,7 +19,7 @@ const FinanceDashboard = () => {
     description: '',
     amount: '',
     type: 'Ingreso',
-    date: new Date().toISOString().split('T')[0]
+    date: toLocalDateInput()
   });
 
   const fetchFinances = async () => {
@@ -26,7 +27,7 @@ const FinanceDashboard = () => {
       const { data } = await api.get('/finances');
       setFinances(data);
     } catch (error) {
-      console.error('Error cargando finanzas', error);
+      notifyError(getErrorMessage(error, 'Error cargando finanzas'));
     } finally {
       setLoading(false);
     }
@@ -36,13 +37,17 @@ const FinanceDashboard = () => {
     fetchFinances();
   }, []);
 
-  const handleSaveGoal = (e) => {
+  const handleSaveGoal = async (e) => {
     e.preventDefault();
     const val = parseFloat(newGoalVal);
-    if (val > 0) {
-      setMonthlyGoal(val);
-      localStorage.setItem('refricop_monthly_goal', val);
+    if (!(val > 0)) return notifyError('Ingresá una meta mayor a 0');
+    try {
+      await api.put('/settings/monthly-goal', { value: val });
+      setFinances(prev => ({ ...prev, monthlyGoal: val }));
       setIsEditingGoal(false);
+      notifySuccess('Meta mensual actualizada');
+    } catch (error) {
+      notifyError(getErrorMessage(error, 'No se pudo guardar la meta'));
     }
   };
 
@@ -56,7 +61,7 @@ const FinanceDashboard = () => {
           description: txForm.description,
           amount: parseFloat(txForm.amount) || 0,
           type: txForm.type,
-          date: new Date(txForm.date)
+          date: new Date(`${txForm.date}T12:00:00`)
         });
       } else {
         // Crear
@@ -64,7 +69,7 @@ const FinanceDashboard = () => {
           description: txForm.description,
           amount: parseFloat(txForm.amount) || 0,
           type: txForm.type,
-          date: new Date(txForm.date)
+          date: new Date(`${txForm.date}T12:00:00`)
         });
       }
       setShowTxModal(false);
@@ -73,7 +78,7 @@ const FinanceDashboard = () => {
         description: '',
         amount: '',
         type: 'Ingreso',
-        date: new Date().toISOString().split('T')[0]
+        date: toLocalDateInput()
       });
       fetchFinances();
     } catch (error) {
@@ -88,7 +93,7 @@ const FinanceDashboard = () => {
       description: '',
       amount: '',
       type: 'Ingreso',
-      date: new Date().toISOString().split('T')[0]
+      date: toLocalDateInput()
     });
     setShowTxModal(true);
   };
@@ -100,7 +105,7 @@ const FinanceDashboard = () => {
       description: tx.description,
       amount: tx.amount,
       type: tx.type,
-      date: new Date(tx.date).toISOString().split('T')[0]
+      date: toLocalDateInput(tx.date)
     });
     setShowTxModal(true);
   };
@@ -119,74 +124,16 @@ const FinanceDashboard = () => {
 
   if (loading) return <div style={{ padding: '2rem', textAlign: 'center' }}>Calculando contabilidad...</div>;
 
-  // Cálculos dinámicos
-  const today = new Date();
-  const currentDay = today.getDate();
-  const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-  
-  // Proyección de ingresos a fin de mes (Run-rate)
-  const projectedRevenue = currentDay > 0 ? (finances.totalMensual / currentDay) * daysInMonth : 0;
-  
-  // Progreso de la meta
-  const progressPercent = Math.min(100, Math.round((finances.totalMensual / monthlyGoal) * 100));
-
-  // Desglose de Ingresos y Egresos de este mes
-  const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-  let monthlyIngresos = 0;
-  let monthlyEgresos = 0;
-
-  if (finances.completedWorks) {
-    finances.completedWorks.forEach(w => {
-      if (new Date(w.updatedAt) >= startOfMonth) {
-        monthlyIngresos += parseFloat(w.totalCost) || 0;
-      }
-    });
-  }
-
-  if (finances.manualTransactions) {
-    finances.manualTransactions.forEach(t => {
-      if (new Date(t.date) >= startOfMonth) {
-        const amt = parseFloat(t.amount) || 0;
-        if (t.type === 'Ingreso') {
-          monthlyIngresos += amt;
-        } else {
-          monthlyEgresos += amt;
-        }
-      }
-    });
-  }
-
-  const monthlyNet = monthlyIngresos - monthlyEgresos;
-
-  // Desglose de ingresos reales agrupados por tipo de equipo
-  const breakdown = {};
-  let totalWorkRevenue = 0;
-  if (finances.completedWorks && finances.completedWorks.length > 0) {
-    finances.completedWorks.forEach(w => {
-      const type = w.equipmentType || 'General / Otro';
-      const cost = parseFloat(w.totalCost) || 0;
-      totalWorkRevenue += cost;
-      if (!breakdown[type]) {
-        breakdown[type] = { count: 0, total: 0 };
-      }
-      breakdown[type].count += 1;
-      breakdown[type].total += cost;
-    });
-  }
-
-  const breakdownList = Object.keys(breakdown).map(type => {
-    const count = breakdown[type].count;
-    const total = breakdown[type].total;
-    const avg = count > 0 ? total / count : 0;
-    const share = totalWorkRevenue > 0 ? (total / totalWorkRevenue) * 100 : 0;
-    return {
-      type,
-      count,
-      total,
-      avg,
-      share
-    };
-  }).sort((a, b) => b.total - a.total);
+  // Todos los números vienen calculados del servidor (misma función que el Dashboard)
+  const month = finances.month;
+  const monthlyGoal = finances.monthlyGoal || DEFAULT_GOAL;
+  const progressPercent = Math.min(100, Math.round((month.income / monthlyGoal) * 100));
+  const breakdownList = month.byEquipment.map(item => ({
+    type: item.category,
+    count: item.count,
+    total: item.total,
+    share: month.worksIncome > 0 ? (item.total / month.worksIncome) * 100 : 0
+  }));
 
   return (
     <div style={{ animation: 'fadeIn 0.5s ease-out' }}>
@@ -216,7 +163,7 @@ const FinanceDashboard = () => {
               </form>
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px' }}>
-                <strong style={{ fontSize: '1.1rem' }}>${monthlyGoal.toLocaleString()}</strong>
+                <strong style={{ fontSize: '1.1rem' }}>{formatMoney(monthlyGoal)}</strong>
                 <button 
                   onClick={() => { setNewGoalVal(monthlyGoal); setIsEditingGoal(true); }} 
                   style={{ background: 'transparent', border: 'none', color: 'var(--accent-blue)', cursor: 'pointer', display: 'flex', padding: 0 }}
@@ -237,8 +184,8 @@ const FinanceDashboard = () => {
             <DollarSign color="var(--success)" size={28} />
           </div>
           <div>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '4px' }}>Ingresos Brutos (Mes)</p>
-            <h2 style={{ fontSize: '1.7rem', margin: 0 }}>${monthlyIngresos.toLocaleString()}</h2>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '4px' }}>Facturado este mes</p>
+            <h2 style={{ fontSize: '1.7rem', margin: 0 }}>{formatMoney(month.income)}</h2>
           </div>
         </div>
 
@@ -248,7 +195,7 @@ const FinanceDashboard = () => {
           </div>
           <div>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '4px' }}>Egresos / Gastos (Mes)</p>
-            <h2 style={{ fontSize: '1.7rem', margin: 0, color: 'var(--danger)' }}>${monthlyEgresos.toLocaleString()}</h2>
+            <h2 style={{ fontSize: '1.7rem', margin: 0, color: 'var(--danger)' }}>{formatMoney(month.expenses)}</h2>
           </div>
         </div>
 
@@ -258,7 +205,7 @@ const FinanceDashboard = () => {
           </div>
           <div>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '4px' }}>Balance Neto (Mes)</p>
-            <h2 style={{ fontSize: '1.7rem', margin: 0, color: 'var(--accent-cyan)' }}>${monthlyNet.toLocaleString()}</h2>
+            <h2 style={{ fontSize: '1.7rem', margin: 0, color: 'var(--accent-cyan)' }}>{formatMoney(month.net)}</h2>
           </div>
         </div>
 
@@ -268,7 +215,7 @@ const FinanceDashboard = () => {
           </div>
           <div>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '4px' }}>Caja Histórica Total</p>
-            <h2 style={{ fontSize: '1.7rem', margin: 0 }}>${finances.totalHistorico.toLocaleString()}</h2>
+            <h2 style={{ fontSize: '1.7rem', margin: 0 }}>{formatMoney(finances.historicNet)}</h2>
           </div>
         </div>
 
@@ -289,8 +236,8 @@ const FinanceDashboard = () => {
           }}></div>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-          <span>Actual: ${finances.totalMensual.toLocaleString()}</span>
-          <span>Objetivo: ${monthlyGoal.toLocaleString()}</span>
+          <span>Facturado: {formatMoney(month.income)}</span>
+          <span>Objetivo: {formatMoney(monthlyGoal)}</span>
         </div>
       </div>
 
@@ -304,7 +251,7 @@ const FinanceDashboard = () => {
             Desglose de Facturación por Equipo
           </h2>
           <p style={{ color: 'var(--text-secondary)', marginBottom: '20px', fontSize: '0.85rem' }}>
-            Servicios completados agrupados por tipo de equipo.
+            Órdenes finalizadas este mes, agrupadas por tipo de equipo.
           </p>
 
           <div className="table-container">
@@ -317,8 +264,8 @@ const FinanceDashboard = () => {
                 </tr>
               </thead>
               <tbody>
-                {breakdownList.map((item, idx) => (
-                  <tr key={idx}>
+                {breakdownList.map((item) => (
+                  <tr key={item.type}>
                     <td data-label="Categoría">
                       <div style={{ fontWeight: 500 }}>{item.type}</div>
                       <div style={{ background: 'rgba(255,255,255,0.05)', height: '4px', borderRadius: '2px', overflow: 'hidden', marginTop: '6px', width: '100px' }}>
@@ -327,7 +274,7 @@ const FinanceDashboard = () => {
                     </td>
                     <td data-label="Servicios" style={{ textAlign: 'center' }}>{item.count}</td>
                     <td data-label="Participación / Total" style={{ textAlign: 'right' }}>
-                      <span style={{ color: 'var(--success)', fontWeight: 'bold', display: 'block' }}>${item.total.toLocaleString()}</span>
+                      <span style={{ color: 'var(--success)', fontWeight: 'bold', display: 'block' }}>{formatMoney(item.total)}</span>
                       <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>{Math.round(item.share)}% del total</span>
                     </td>
                   </tr>
@@ -335,7 +282,7 @@ const FinanceDashboard = () => {
                 {breakdownList.length === 0 && (
                   <tr>
                     <td colSpan="3" style={{ textAlign: 'center', padding: '24px', color: 'var(--text-secondary)' }}>
-                      No hay órdenes completadas para desglosar.
+                      No hay órdenes finalizadas este mes.
                     </td>
                   </tr>
                 )}
@@ -372,7 +319,7 @@ const FinanceDashboard = () => {
               <tbody>
                 {finances.manualTransactions && finances.manualTransactions.map(tx => (
                   <tr key={tx.id}>
-                    <td data-label="Fecha" style={{ fontSize: '0.8rem' }}>{new Date(tx.date).toLocaleDateString()}</td>
+                    <td data-label="Fecha" style={{ fontSize: '0.8rem' }}>{formatDate(tx.date)}</td>
                     <td data-label="Detalle">
                       <div style={{ fontWeight: 500, fontSize: '0.9rem' }}>{tx.description}</div>
                       <span style={{ 

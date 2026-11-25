@@ -6,6 +6,8 @@ import ThemeToggle from '../components/ThemeToggle';
 import BrandMark from '../components/BrandMark';
 import { toLocalDateInput } from '../utils/format';
 import { notifySuccess, notifyError } from '../utils/notify';
+import SymptomSelect from '../components/SymptomSelect';
+import { isAirConditioner } from '../config/symptoms';
 
 const BookAppointment = () => {
   const [selectedDay, setSelectedDay] = useState('');
@@ -26,6 +28,8 @@ const BookAppointment = () => {
 
   const [contactName, setContactName] = useState('');
   const [contactMsg, setContactMsg] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
 
   // Generador de próximos 14 días
   const getNextDays = () => {
@@ -78,10 +82,13 @@ const BookAppointment = () => {
 
   const handleQuery = async (e) => {
     e.preventDefault();
+    if (!contactPhone.trim() && !contactEmail.trim()) {
+      return notifyError('Dejanos un teléfono o un email para poder responderte.');
+    }
     try {
-      await api.post('/queries', { name: contactName, message: contactMsg });
+      await api.post('/queries', { name: contactName, message: contactMsg, phone: contactPhone, email: contactEmail });
       notifySuccess('¡Mensaje enviado al taller!');
-      setContactName(''); setContactMsg('');
+      setContactName(''); setContactMsg(''); setContactPhone(''); setContactEmail('');
     } catch (e) {
       notifyError(getErrorMessage(e, 'Error enviando consulta'));
     }
@@ -162,32 +169,7 @@ const BookAppointment = () => {
 
             <div className="input-group" style={{ gridColumn: '1 / -1' }}>
               <label><MessageSquare size={14}/> Síntoma o Falla del Equipo (Selecciona una opción)</label>
-              <select 
-                className="input-field" 
-                value={selectedSymptom} 
-                onChange={e => setSelectedSymptom(e.target.value)} 
-                required
-              >
-                <option value="">-- Selecciona el error o síntoma principal --</option>
-                <optgroup label="Aires Acondicionados / Split">
-                  <option value="Split no enfría / no calienta">Split no enfría / no calienta</option>
-                  <option value="Split pierde agua (gotea por dentro)">Split pierde agua (gotea por dentro)</option>
-                  <option value="Split no enciende / no responde">Split no enciende / no responde</option>
-                  <option value="Split hace un ruido extraño o vibra">Split hace un ruido extraño o vibra</option>
-                  <option value="Split larga olor desagradable">Split larga olor desagradable</option>
-                  <option value="Split se apaga solo al poco tiempo">Split se apaga solo al poco tiempo</option>
-                </optgroup>
-                <optgroup label="Lavarropas (Carga Frontal / Superior)">
-                  <option value="Lavarropas no centrifuga">Lavarropas no centrifuga</option>
-                  <option value="Lavarropas no carga agua">Lavarropas no carga agua</option>
-                  <option value="Lavarropas no desagota (se queda con agua)">Lavarropas no desagota (se queda con agua)</option>
-                  <option value="Lavarropas hace ruido muy fuerte al centrifugar">Lavarropas hace ruido muy fuerte al centrifugar</option>
-                  <option value="Lavarropas pierde agua por debajo">Lavarropas pierde agua por debajo</option>
-                  <option value="Lavarropas no traba la puerta (error de blocapuerta)">Lavarropas no traba la puerta (error de blocapuerta)</option>
-                  <option value="Lavarropas no enciende o parpadean las luces">Lavarropas no enciende o parpadean las luces</option>
-                </optgroup>
-                <option value="Otro problema">Otro problema (Especificar abajo)</option>
-              </select>
+              <SymptomSelect value={selectedSymptom} onChange={setSelectedSymptom} required />
             </div>
 
             <div className="input-group" style={{ gridColumn: '1 / -1' }}>
@@ -202,7 +184,7 @@ const BookAppointment = () => {
             </div>
 
             {/* Campos condicionales para Aires (Split y Ventana) */}
-            {(selectedSymptom.toLowerCase().includes('split') || selectedSymptom.toLowerCase().includes('ventana')) && (
+            {(isAirConditioner(selectedSymptom)) && (
               <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px', background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: '8px', border: '1px solid var(--panel-border)', marginTop: '8px' }}>
                 <div className="input-group">
                   <label>Marca del Aire</label>
@@ -228,7 +210,11 @@ const BookAppointment = () => {
             <Send color="var(--success)" /> Consultas y Sugerencias
           </h2>
           <form onSubmit={handleQuery} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <input type="text" placeholder="Tu Nombre o Identificador" className="input-field" value={contactName} onChange={e => setContactName(e.target.value)} required />
+            <input type="text" placeholder="Tu nombre" className="input-field" value={contactName} onChange={e => setContactName(e.target.value)} required />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <input type="tel" placeholder="Teléfono / WhatsApp" className="input-field" value={contactPhone} onChange={e => setContactPhone(e.target.value)} />
+              <input type="email" placeholder="Email" className="input-field" value={contactEmail} onChange={e => setContactEmail(e.target.value)} />
+            </div>
             <textarea placeholder="Mensaje, consulta o sugerencia general para el taller..." className="input-field" rows="3" value={contactMsg} onChange={e => setContactMsg(e.target.value)} required></textarea>
             <button type="submit" className="btn-secondary" style={{ alignSelf: 'flex-start' }}>Enviar Mensaje</button>
           </form>

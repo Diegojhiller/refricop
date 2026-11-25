@@ -8,6 +8,9 @@ import api, { getErrorMessage } from '../api/axios';
 import { Link } from 'react-router-dom';
 import { notifySuccess, notifyError } from '../utils/notify';
 import { confirmDialog } from '../utils/confirm';
+import SymptomSelect from '../components/SymptomSelect';
+import AdminInbox from '../components/AdminInbox';
+import { isAirConditioner, equipmentTypeFromNotes } from '../config/symptoms';
 
 const StatCard = ({ title, value, icon, color, gradient, to }) => {
   const content = (
@@ -162,7 +165,7 @@ const Dashboard = () => {
         : newApptSymptom;
 
       await api.post('/appointments', {
-        date: newApptDate,
+        date: new Date(newApptDate).toISOString(),
         notes: finalNotes,
         equipmentBrand: clientEquipmentBrand,
         equipmentModel: clientEquipmentModel,
@@ -233,6 +236,8 @@ const Dashboard = () => {
 
   const handleOpenCompleteModal = (appt) => {
     setSelectedAppt(appt);
+    setEquipmentType(equipmentTypeFromNotes(appt.notes));
+    setEquipmentBrand(appt.equipmentBrand || '');
     setShowOrderModal(true);
   };
 
@@ -284,25 +289,24 @@ const Dashboard = () => {
         }))
       });
 
-      // 2. Subir fotos si existen
+      // 2. Subir fotos si existen (el turno ya quedó Completado en el servidor)
+      let photosFailed = null;
       if (files.length > 0) {
         const formData = new FormData();
         formData.append('repairWorkId', newWork.id);
-        files.forEach(file => {
-          formData.append('photos', file);
-        });
-
-        await api.post('/works/photos', formData, {
-          headers: {
-            'Content-Type': 'multipart/form-data'
-          }
-        });
+        files.forEach(file => formData.append('photos', file));
+        try {
+          await api.post('/works/photos', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+        } catch (photoErr) {
+          photosFailed = getErrorMessage(photoErr, 'no se pudieron subir');
+        }
       }
 
-      // 3. Marcar turno como completado
-      await api.put(`/appointments/${selectedAppt.id}`, { status: 'Completado' });
-
-      notifySuccess('¡Servicio cerrado y orden guardada correctamente!');
+      if (photosFailed) {
+        notifyError(`Servicio cerrado, pero las fotos fallaron (${photosFailed}). Podés subirlas desde Órdenes de trabajo.`);
+      } else {
+        notifySuccess('¡Servicio cerrado y orden guardada correctamente!');
+      }
       setShowOrderModal(false);
 
       // Limpiar
@@ -383,32 +387,7 @@ const Dashboard = () => {
                 </div>
                 <div className="input-group">
                   <label>Síntoma o Falla del Equipo</label>
-                  <select 
-                    className="input-field" 
-                    value={newApptSymptom} 
-                    onChange={e => setNewApptSymptom(e.target.value)} 
-                    required
-                  >
-                    <option value="">-- Selecciona el error o síntoma principal --</option>
-                    <optgroup label="Aires Acondicionados / Split">
-                      <option value="Split no enfría / no calienta">Split no enfría / no calienta</option>
-                      <option value="Split pierde agua (gotea por dentro)">Split pierde agua (gotea por dentro)</option>
-                      <option value="Split no enciende / no responde">Split no enciende / no responde</option>
-                      <option value="Split hace un ruido extraño o vibra">Split hace un ruido extraño o vibra</option>
-                      <option value="Split larga olor desagradable">Split larga olor desagradable</option>
-                      <option value="Split se apaga solo al poco tiempo">Split se apaga solo al poco tiempo</option>
-                    </optgroup>
-                    <optgroup label="Lavarropas (Carga Frontal / Superior)">
-                      <option value="Lavarropas no centrifuga">Lavarropas no centrifuga</option>
-                      <option value="Lavarropas no carga agua">Lavarropas no carga agua</option>
-                      <option value="Lavarropas no desagota (se queda con agua)">Lavarropas no desagota (se queda con agua)</option>
-                      <option value="Lavarropas hace ruido muy fuerte al centrifugar">Lavarropas hace ruido muy fuerte al centrifugar</option>
-                      <option value="Lavarropas pierde agua por debajo">Lavarropas pierde agua por debajo</option>
-                      <option value="Lavarropas no traba la puerta (error de blocapuerta)">Lavarropas no traba la puerta (error de blocapuerta)</option>
-                      <option value="Lavarropas no enciende o parpadean las luces">Lavarropas no enciende o parpadean las luces</option>
-                    </optgroup>
-                    <option value="Otro problema">Otro problema (Especificar abajo)</option>
-                  </select>
+                  <SymptomSelect value={newApptSymptom} onChange={setNewApptSymptom} required />
                 </div>
                 <div className="input-group">
                   <label>Detalles adicionales (Opcional)</label>
@@ -422,7 +401,7 @@ const Dashboard = () => {
                 </div>
 
                 {/* Campos condicionales para Aires (Split y Ventana) */}
-                {(newApptSymptom.toLowerCase().includes('split') || newApptSymptom.toLowerCase().includes('ventana')) && (
+                {(isAirConditioner(newApptSymptom)) && (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '12px', background: 'rgba(255,255,255,0.02)', padding: '12px', borderRadius: '8px', border: '1px solid var(--panel-border)', marginTop: '4px' }}>
                     <div className="input-group">
                       <label>Marca del Aire</label>
@@ -962,6 +941,8 @@ const Dashboard = () => {
           </table>
         </div>
       </div>
+
+      {user?.role === 'Admin' && <AdminInbox />}
     </div>
   );
 };

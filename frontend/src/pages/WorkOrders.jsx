@@ -1,11 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
+import { AuthContext } from '../context/AuthContext';
+import WorkItemsEditor from '../components/WorkItemsEditor';
 import api, { getErrorMessage, API_HOST } from '../api/axios';
 import { Camera, FilePlus2, CheckCircle2, Download, Trash2, Eye, Activity, Clock, CalendarDays, ChevronDown, ChevronUp, Plus } from 'lucide-react';
 import { generateQuotePDF } from '../utils/pdfGenerator';
 import { notifySuccess, notifyError } from '../utils/notify';
 import StatusBadge from '../components/StatusBadge';
+import { equipmentTypeFromNotes } from '../config/symptoms';
 
 const WorkOrders = () => {
+  const { user } = useContext(AuthContext);
+  const isAdmin = user?.role === 'Admin';
   const [works, setWorks] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [files, setFiles] = useState([]);
@@ -53,7 +58,7 @@ const WorkOrders = () => {
     try {
       const { data } = await api.put(`/works/${selectedWork.id}`, {
         status: editStatus,
-        totalCost: parseFloat(editCost) || 0,
+        ...(isAdmin ? { totalCost: parseFloat(editCost) || 0 } : {}),
         equipmentBrand: editBrand,
         equipmentModel: editModel,
         equipmentFrigocalories: editFrigocalories,
@@ -96,14 +101,7 @@ const WorkOrders = () => {
         if (appt.equipmentFrigocalories) setEquipmentFrigocalories(appt.equipmentFrigocalories);
         
         // Auto-detectar tipo de equipo en base a notas
-        const notes = (appt.notes || '').toLowerCase();
-        if (notes.includes('split')) {
-          setEquipmentType('Aire Split');
-        } else if (notes.includes('ventana')) {
-          setEquipmentType('Aire Ventana');
-        } else if (notes.includes('lavarropas')) {
-          setEquipmentType('Lavarropas Frontal');
-        }
+        setEquipmentType(equipmentTypeFromNotes(appt.notes));
       }
     }
   }, [appointmentId, appointments]);
@@ -243,16 +241,7 @@ const WorkOrders = () => {
     setEquipmentModel(appt.equipmentModel || '');
     setEquipmentFrigocalories(appt.equipmentFrigocalories || '');
     
-    const notes = (appt.notes || '').toLowerCase();
-    if (notes.includes('split')) {
-      setEquipmentType('Aire Split');
-    } else if (notes.includes('ventana')) {
-      setEquipmentType('Aire Ventana');
-    } else if (notes.includes('lavarropas')) {
-      setEquipmentType('Lavarropas Frontal');
-    } else {
-      setEquipmentType('Aire Split');
-    }
+    setEquipmentType(equipmentTypeFromNotes(appt.notes));
     
     setDiagnosis(appt.notes || '');
     setStatus('En Progreso');
@@ -302,7 +291,7 @@ const WorkOrders = () => {
             <Activity size={24} />
           </div>
           <div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Órdenes Activas</div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>En progreso</div>
             <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: 'var(--text-primary)' }}>{activeWorksCount}</div>
           </div>
         </div>
@@ -725,36 +714,19 @@ const WorkOrders = () => {
               </div>
             </div>
 
-            {/* Repuestos / Mano de Obra Aplicada */}
-            <div style={{ marginBottom: '24px', background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: '8px', border: '1px solid var(--panel-border)' }}>
-              <h4 style={{ fontSize: '0.95rem', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)' }}>Items & Costos</h4>
-              {selectedWork.RepairItems && selectedWork.RepairItems.length > 0 ? (
-                <table style={{ margin: 0 }}>
-                  <thead>
-                    <tr>
-                      <th style={{ padding: '6px 12px' }}>Detalle</th>
-                      <th style={{ padding: '6px 12px', textAlign: 'center' }}>Cant</th>
-                      <th style={{ padding: '6px 12px', textAlign: 'right' }}>Unitario</th>
-                      <th style={{ padding: '6px 12px', textAlign: 'right' }}>Subtotal</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selectedWork.RepairItems.map((item, idx) => (
-                      <tr key={idx} style={{ background: 'transparent' }}>
-                        <td style={{ padding: '8px 12px', border: 'none' }}>{item.ServiceCatalog?.name || 'Repuesto/Servicio General'}</td>
-                        <td style={{ padding: '8px 12px', border: 'none', textAlign: 'center' }}>{item.quantity}</td>
-                        <td style={{ padding: '8px 12px', border: 'none', textAlign: 'right' }}>${parseFloat(item.priceApplied).toLocaleString()}</td>
-                        <td style={{ padding: '8px 12px', border: 'none', textAlign: 'right', fontWeight: 'bold', color: 'var(--success)' }}>
-                          ${(parseFloat(item.priceApplied) * item.quantity).toLocaleString()}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', margin: 0 }}>No hay repuestos detallados registrados.</p>
-              )}
-            </div>
+            {/* Repuestos / Mano de Obra Aplicada (editable) */}
+            <WorkItemsEditor
+              key={selectedWork.id}
+              work={selectedWork}
+              catalogItems={catalogItems}
+              isAdmin={isAdmin}
+              onSaved={(changes) => {
+                setSelectedWork(prev => ({ ...prev, ...changes }));
+                if (changes.totalCost !== undefined) setEditCost(changes.totalCost);
+                fetchWorks();
+                api.get('/catalog').then(({ data }) => setCatalogItems(data)).catch(() => {});
+              }}
+            />
 
             {/* Evidencia Fotográfica */}
             {selectedWork.RepairPhotos && selectedWork.RepairPhotos.length > 0 && (
@@ -803,13 +775,12 @@ const WorkOrders = () => {
             {/* Edición de Costo y Estado */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '20px', marginBottom: '20px' }}>
               <div className="input-group" style={{ margin: 0 }}>
-                <label>Modificar Costo Total ($)</label>
-                <input 
-                  type="number" 
-                  className="input-field" 
-                  value={editCost} 
-                  onChange={e => setEditCost(e.target.value)} 
-                />
+                <label>{isAdmin ? 'Costo total ($) — ajuste manual' : 'Costo total'}</label>
+                {isAdmin ? (
+                  <input type="number" min="0" className="input-field" value={editCost} onChange={e => setEditCost(e.target.value)} />
+                ) : (
+                  <strong style={{ fontSize: '1.2rem', color: 'var(--success)', padding: '10px 0' }}>${parseFloat(editCost || 0).toLocaleString('es-AR')}</strong>
+                )}
               </div>
 
               <div className="input-group" style={{ margin: 0 }}>

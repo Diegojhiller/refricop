@@ -7,6 +7,8 @@ import StatusBadge from '../components/StatusBadge';
 import { Calendar, CheckCircle, Edit, CalendarPlus, MapPin, UserCheck, Trash2 } from 'lucide-react';
 import { notifySuccess, notifyError } from '../utils/notify';
 import { confirmDialog } from '../utils/confirm';
+import SymptomSelect from '../components/SymptomSelect';
+import { isAirConditioner } from '../config/symptoms';
 
 const VIEW_FILTERS = [
   { id: 'activos', label: 'Activos', match: a => ['Solicitado', 'Confirmado', 'En Curso'].includes(a.status) },
@@ -341,39 +343,12 @@ const AppointmentsList = () => {
             </div>
 
             <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-              <select className="input-field" value={selectedSymptom} onChange={e => setSelectedSymptom(e.target.value)} required style={{ flex: 1 }}>
-                <option value="">-- Selecciona Síntoma/Falla --</option>
-                <optgroup label="Aires Acondicionados Split">
-                  <option value="Split no enfría / no calienta">Split no enfría / no calienta</option>
-                  <option value="Split gotea agua por la unidad interior">Split gotea agua por la unidad interior</option>
-                  <option value="Split no enciende (sin señal en placa)">Split no enciende (sin señal en placa)</option>
-                  <option value="Split ventilador exterior no gira">Split ventilador exterior no gira</option>
-                </optgroup>
-                <optgroup label="Aires de Ventana">
-                  <option value="Aire Ventana no enfría / motor no arranca">Aire Ventana no enfría / motor no arranca</option>
-                  <option value="Aire Ventana hace ruido excesivo o vibración">Aire Ventana hace ruido excesivo o vibración</option>
-                  <option value="Aire Ventana congela el radiador (forma hielo)">Aire Ventana congela el radiador (forma hielo)</option>
-                  <option value="Aire Ventana tira agua hacia adentro">Aire Ventana tira agua hacia adentro</option>
-                </optgroup>
-                <optgroup label="Lavarropas">
-                  <option value="Lavarropas no centrifuga">Lavarropas no centrifuga</option>
-                  <option value="Lavarropas no desagota (bomba rota/tapada)">Lavarropas no desagota (bomba rota/tapada)</option>
-                  <option value="Lavarropas hace ruido muy fuerte al centrifugar">Lavarropas hace ruido muy fuerte al centrifugar</option>
-                  <option value="Lavarropas pierde agua por debajo / jabonera">Lavarropas pierde agua por debajo / jabonera</option>
-                </optgroup>
-                <optgroup label="Otros Electrodomésticos">
-                  <option value="Heladera no enfría abajo (freezer sí funciona)">Heladera no enfría abajo (freezer sí funciona)</option>
-                  <option value="Heladera no arranca / motor recalienta">Heladera no arranca / motor recalienta</option>
-                  <option value="Secarropas no gira el tambor">Secarropas no gira el tambor</option>
-                  <option value="Microondas no calienta (enciende y gira)">Microondas no calienta (enciende y gira)</option>
-                </optgroup>
-                <option value="Otro problema">Otro problema (Especificar al lado)</option>
-              </select>
+              <SymptomSelect value={selectedSymptom} onChange={setSelectedSymptom} required style={{ flex: 1, minWidth: '220px' }} />
               <input type="text" placeholder="Detalles de la falla (Opcional)" className="input-field" value={additionalNotes} onChange={e => setAdditionalNotes(e.target.value)} style={{ flex: 1 }} />
             </div>
 
             {/* Campos condicionales para Aires en Creación Manual */}
-            {(selectedSymptom.toLowerCase().includes('split') || selectedSymptom.toLowerCase().includes('ventana')) && (
+            {(isAirConditioner(selectedSymptom)) && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '12px', background: 'rgba(255,255,255,0.02)', padding: '12px', borderRadius: '8px', border: '1px solid var(--panel-border)', marginTop: '4px' }}>
                 <div className="input-group">
                   <label>Marca del Aire</label>
@@ -523,37 +498,7 @@ const AppointmentsList = () => {
               </div>
               <div className="input-group">
                 <label>Autocompletar Síntoma Común (Opcional)</label>
-                <select 
-                  className="input-field" 
-                  onChange={e => { if (e.target.value) setEditForm({...editForm, notes: e.target.value}); }}
-                  value=""
-                >
-                  <option value="">-- Selecciona para reemplazar notas --</option>
-                  <optgroup label="Aires Acondicionados Split">
-                    <option value="Split no enfría / no calienta">Split no enfría / no calienta</option>
-                    <option value="Split gotea agua por la unidad interior">Split gotea agua por la unidad interior</option>
-                    <option value="Split no enciende (sin señal en placa)">Split no enciende (sin señal en placa)</option>
-                    <option value="Split ventilador exterior no gira">Split ventilador exterior no gira</option>
-                  </optgroup>
-                  <optgroup label="Aires de Ventana">
-                    <option value="Aire Ventana no enfría / motor no arranca">Aire Ventana no enfría / motor no arranca</option>
-                    <option value="Aire Ventana hace ruido excesivo o vibración">Aire Ventana hace ruido excesivo o vibración</option>
-                    <option value="Aire Ventana congela el radiador (forma hielo)">Aire Ventana congela el radiador (forma hielo)</option>
-                    <option value="Aire Ventana tira agua hacia adentro">Aire Ventana tira agua hacia adentro</option>
-                  </optgroup>
-                  <optgroup label="Lavarropas">
-                    <option value="Lavarropas no centrifuga">Lavarropas no centrifuga</option>
-                    <option value="Lavarropas no desagota (bomba rota/tapada)">Lavarropas no desagota (bomba rota/tapada)</option>
-                    <option value="Lavarropas hace ruido muy fuerte al centrifugar">Lavarropas hace ruido muy fuerte al centrifugar</option>
-                    <option value="Lavarropas pierde agua por debajo / jabonera">Lavarropas pierde agua por debajo / jabonera</option>
-                  </optgroup>
-                  <optgroup label="Otros Electrodomésticos">
-                    <option value="Heladera no enfría abajo (freezer sí funciona)">Heladera no enfría abajo (freezer sí funciona)</option>
-                    <option value="Heladera no arranca / motor recalienta">Heladera no arranca / motor recalienta</option>
-                    <option value="Secarropas no gira el tambor">Secarropas no gira el tambor</option>
-                    <option value="Microondas no calienta (enciende y gira)">Microondas no calienta (enciende y gira)</option>
-                  </optgroup>
-                </select>
+                <SymptomSelect value="" onChange={v => { if (v) setEditForm({ ...editForm, notes: v }); }} placeholder="-- Elegí uno para reemplazar las notas --" includeOther={false} />
               </div>
               <div className="input-group">
                 <label>Notas / Síntoma Completo</label>
@@ -561,7 +506,7 @@ const AppointmentsList = () => {
               </div>
 
               {/* Campos condicionales para Aires en Edición */}
-              {(editForm.notes.toLowerCase().includes('split') || editForm.notes.toLowerCase().includes('ventana') || editForm.equipmentBrand || editForm.equipmentModel || editForm.equipmentFrigocalories) && (
+              {(isAirConditioner(editForm.notes) || editForm.equipmentBrand || editForm.equipmentModel || editForm.equipmentFrigocalories) && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '12px', background: 'rgba(255,255,255,0.02)', padding: '12px', borderRadius: '8px', border: '1px solid var(--panel-border)' }}>
                   <div className="input-group">
                     <label>Marca del Aire</label>

@@ -177,3 +177,28 @@ export const createFinanceSchema = z.object({
 });
 
 export const updateFinanceSchema = createFinanceSchema.partial();
+
+// ---------- Fase 1: nuevos endpoints ----------
+export const updateClientSchema = createClientSchema.partial();
+
+export const replaceItemsSchema = z.object({
+  items: createRepairWorkSchema.shape.items
+});
+
+export const markQuerySchema = z.object({
+  read: z.boolean().default(true)
+});
+
+export const updateReviewSchema = z.object({
+  showOnLanding: z.boolean()
+});
+
+export const createStockRequestSchema = z.object({
+  serviceCatalogId: reqId,
+  quantity: z.coerce.number().int().min(1, 'Cantidad mínima 1').max(10000),
+  notes: optText(1000)
+});
+
+export const monthlyGoalSchema = z.object({
+  value: z.coerce.number().min(0, 'La meta no puede ser negativa').max(100_000_000_000)
+});

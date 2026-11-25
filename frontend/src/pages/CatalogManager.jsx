@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useContext } from 'react';
 import api, { getErrorMessage } from '../api/axios';
 import { AuthContext } from '../context/AuthContext';
-import { PackagePlus, Tag } from 'lucide-react';
+import { PackagePlus, Tag, Trash2 } from 'lucide-react';
+import { confirmDialog } from '../utils/confirm';
+import { formatDateTime } from '../utils/format';
 import { notifySuccess, notifyError } from '../utils/notify';
 
 const CatalogManager = () => {
@@ -15,59 +17,76 @@ const CatalogManager = () => {
   const [replenishQty, setReplenishQty] = useState(1);
   const [replenishNotes, setReplenishNotes] = useState('');
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
-  const [requests, setRequests] = useState(() => JSON.parse(localStorage.getItem('refricop_replenish_requests')) || []);
+  const [requests, setRequests] = useState([]);
 
-  const handleSendRequest = (e) => {
-    e.preventDefault();
-    setIsSubmittingOrder(true);
-    setTimeout(() => {
-      const newReq = {
-        id: Date.now(),
-        itemId: selectedItem.id,
-        itemName: selectedItem.name,
-        qty: replenishQty,
-        notes: replenishNotes || 'Ninguna',
-        date: new Date().toISOString(),
-        status: 'Pendiente',
-        requester: user?.name || 'Técnico'
-      };
-      const updated = [newReq, ...requests];
-      setRequests(updated);
-      localStorage.setItem('refricop_replenish_requests', JSON.stringify(updated));
-
-      notifySuccess(`Solicitud enviada: ${replenishQty} unidad(es) de "${selectedItem.name}".`);
-      setIsSubmittingOrder(false);
-      setReplenishQty(1);
-      setReplenishNotes('');
-      setSelectedItem(null);
-    }, 500);
-  };
-
-  const handleApproveRequest = async (reqId, itemId, qty) => {
+  const fetchRequests = async () => {
+    if (user?.role === 'Client') return;
     try {
-      const targetItem = items.find(i => i.id === itemId);
-      if (targetItem) {
-        const newStock = (targetItem.stock || 0) + qty;
-        await api.put(`/catalog/${itemId}`, { stock: newStock });
-        fetchCatalog();
-      }
-      const updated = requests.map(r => r.id === reqId ? { ...r, status: 'Aprobado' } : r);
-      setRequests(updated);
-      localStorage.setItem('refricop_replenish_requests', JSON.stringify(updated));
-      notifySuccess('Solicitud de abastecimiento aprobada e inventario actualizado.');
+      const { data } = await api.get('/stock-requests');
+      setRequests(data);
     } catch (err) {
-      notifyError(getErrorMessage(err, 'Error al actualizar el inventario.'));
+      notifyError(getErrorMessage(err, 'No se pudieron cargar los pedidos de stock'));
     }
   };
 
-  const handleRejectRequest = (reqId) => {
-    const updated = requests.map(r => r.id === reqId ? { ...r, status: 'Rechazado' } : r);
-    setRequests(updated);
-    localStorage.setItem('refricop_replenish_requests', JSON.stringify(updated));
+  const handleSendRequest = async (e) => {
+    e.preventDefault();
+    setIsSubmittingOrder(true);
+    try {
+      const { data } = await api.post('/stock-requests', {
+        serviceCatalogId: selectedItem.id,
+        quantity: Number(replenishQty),
+        notes: replenishNotes
+      });
+      setRequests(prev => [data, ...prev]);
+      notifySuccess(`Pedido enviado: ${replenishQty} unidad(es) de "${selectedItem.name}".`);
+      setReplenishQty(1);
+      setReplenishNotes('');
+      setSelectedItem(null);
+    } catch (err) {
+      notifyError(getErrorMessage(err, 'No se pudo enviar el pedido'));
+    } finally {
+      setIsSubmittingOrder(false);
+    }
+  };
+
+  // Aprobar suma el stock en el servidor, en la misma operación
+  const resolveRequest = async (reqId, approve) => {
+    try {
+      const { data } = await api.put(`/stock-requests/${reqId}/${approve ? 'approve' : 'reject'}`);
+      setRequests(prev => prev.map(r => (r.id === reqId ? data : r)));
+      if (approve) {
+        fetchCatalog();
+        notifySuccess('Pedido aprobado: el stock se actualizó.');
+      }
+    } catch (err) {
+      notifyError(getErrorMessage(err, 'No se pudo actualizar el pedido'));
+    }
+  };
+
+  const handleDeleteItem = async (item) => {
+    const ok = await confirmDialog({
+      title: 'Eliminar del catálogo',
+      message: `¿Eliminar "${item.name}"? Si ya se usó en alguna orden no se podrá borrar (para no romper esas órdenes).`,
+      confirmText: 'Eliminar',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/catalog/${item.id}`);
+      setSelectedItem(null);
+      fetchCatalog();
+      notifySuccess('Ítem eliminado del catálogo');
+    } catch (err) {
+      notifyError(getErrorMessage(err, 'No se pudo eliminar el ítem'));
+    }
   };
 
   useEffect(() => {
     fetchCatalog();
+    fetchRequests();
+    // Carga inicial única; las funciones se recrean en cada render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchCatalog = async () => {
@@ -201,25 +220,18 @@ const CatalogManager = () => {
                 📋 Solicitudes de Stock
               </h3>
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '16px' }}>
-                Seguimiento de pedidos de reabastecimiento para técnicos.
+                Pedidos de reposición de los técnicos. Al aprobar, el stock se suma automáticamente.
               </p>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '450px', overflowY: 'auto', paddingRight: '4px' }}>
                 {requests.map(r => (
                   <div key={r.id} style={{ background: 'rgba(255,255,255,0.02)', padding: '12px', borderRadius: '8px', border: '1px solid var(--panel-border)', fontSize: '0.85rem' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px', alignItems: 'center' }}>
-                      <strong style={{ color: 'var(--accent-cyan)' }}>{r.itemName}</strong>
-                      <span style={{ 
-                        fontSize: '0.7rem', padding: '2px 6px', borderRadius: '4px',
-                        background: r.status === 'Aprobado' ? 'rgba(16, 185, 129, 0.15)' : r.status === 'Rechazado' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(234, 179, 8, 0.15)',
-                        color: r.status === 'Aprobado' ? 'var(--success)' : r.status === 'Rechazado' ? 'var(--danger)' : 'var(--warning)',
-                        fontWeight: 'bold'
-                      }}>
-                        {r.status}
-                      </span>
+                      <strong style={{ color: 'var(--accent-cyan)' }}>{r.ServiceCatalog?.name || 'Ítem eliminado'}</strong>
+                      <span className={`status-badge status-${r.status === 'Aprobado' ? 'success' : r.status === 'Rechazado' ? 'muted' : 'warning'}`}>{r.status}</span>
                     </div>
                     <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '6px' }}>
-                      Cantidad: <strong>{r.qty} u.</strong> • Solicitó: {r.requester}
+                      Cantidad: <strong>{r.quantity} u.</strong> • {r.requester?.name || 'Técnico'} • {formatDateTime(r.createdAt)}
                     </div>
                     {r.notes && (
                       <p style={{ margin: '0 0 8px 0', fontSize: '0.75rem', fontStyle: 'italic', color: 'var(--text-secondary)', background: 'rgba(255,255,255,0.01)', padding: '6px', borderRadius: '4px' }}>
@@ -230,14 +242,14 @@ const CatalogManager = () => {
                     {user?.role === 'Admin' && r.status === 'Pendiente' && (
                       <div style={{ display: 'flex', gap: '6px', marginTop: '8px' }}>
                         <button 
-                          onClick={() => handleApproveRequest(r.id, r.itemId, r.qty)} 
+                          onClick={() => resolveRequest(r.id, true)} 
                           className="btn-primary" 
                           style={{ padding: '4px 8px', fontSize: '0.75rem', flex: 1 }}
                         >
                           Aprobar
                         </button>
                         <button 
-                          onClick={() => handleRejectRequest(r.id)} 
+                          onClick={() => resolveRequest(r.id, false)} 
                           className="btn-secondary" 
                           style={{ padding: '4px 8px', fontSize: '0.75rem', flex: 1, borderColor: 'var(--danger)', color: 'var(--danger)' }}
                         >
@@ -269,7 +281,14 @@ const CatalogManager = () => {
           <div className="glass-panel animate-fade-in" style={{ width: '90%', maxWidth: '500px', maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '12px' }}>
               <h3 style={{ fontSize: '1.3rem' }}>Detalle de Catálogo</h3>
-              <button className="btn-secondary" onClick={() => setSelectedItem(null)} style={{ padding: '6px 12px' }}>Cerrar</button>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                {user?.role === 'Admin' && (
+                  <button type="button" className="btn-secondary" onClick={() => handleDeleteItem(selectedItem)} style={{ padding: '6px 12px', color: 'var(--danger)' }} aria-label="Eliminar ítem del catálogo">
+                    <Trash2 size={15} />
+                  </button>
+                )}
+                <button type="button" className="btn-secondary allow-busy" onClick={() => setSelectedItem(null)} style={{ padding: '6px 12px' }}>Cerrar</button>
+              </div>
             </div>
 
             <div style={{ marginBottom: '20px' }}>

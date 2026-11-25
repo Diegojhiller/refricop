@@ -1,9 +1,10 @@
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { register, login, getTechnicians, createStaffUser } from '../controllers/authController.js';
-import { getClients, createClient } from '../controllers/clientController.js';
-import { getCatalog, createCatalogItem, updateCatalogItem } from '../controllers/catalogController.js';
-import { createAppointment, getAppointments, updateAppointment, deleteAppointment, bookAppointment, createQuery, getQueries, createRepairWork, getRepairWorks, uploadPhotos, getFinances, getDashboardStats, updateRepairWork, getFinanceTransactions, createFinanceTransaction, updateFinanceTransaction, deleteFinanceTransaction } from '../controllers/workController.js';
+import { getClients, createClient, updateClient, deleteClient } from '../controllers/clientController.js';
+import { getStaff, getStockRequests, createStockRequest, resolveStockRequest, getMonthlyGoal, setMonthlyGoal, getAllReviews, updateReview } from '../controllers/adminController.js';
+import { getCatalog, createCatalogItem, updateCatalogItem, deleteCatalogItem } from '../controllers/catalogController.js';
+import { createAppointment, getAppointments, updateAppointment, deleteAppointment, bookAppointment, createQuery, getQueries, createRepairWork, getRepairWorks, uploadPhotos, getFinances, getDashboardStats, updateRepairWork, getFinanceTransactions, createFinanceTransaction, updateFinanceTransaction, deleteFinanceTransaction, replaceRepairItems, markQueryRead } from '../controllers/workController.js';
 import { createReview, getReviews, deleteReview } from '../controllers/reviewController.js';
 import { verifyToken, verifyRole } from '../middlewares/auth.js';
 import { validateBody, validateParams } from '../middlewares/validate.js';
@@ -43,6 +44,7 @@ router.post('/auth/register', authLimiter, validateBody(S.registerSchema), regis
 router.post('/auth/login', authLimiter, validateBody(S.loginSchema), login);
 router.post('/users', verifyToken, verifyRole(ADMIN), validateBody(S.createStaffSchema), createStaffUser);
 router.get('/technicians', verifyToken, verifyRole(STAFF), getTechnicians);
+router.get('/users', verifyToken, verifyRole(ADMIN), getStaff);
 
 // ---------- Público (Landing) ----------
 router.post('/appointments/book', publicFormLimiter, validateBody(S.bookAppointmentSchema), bookAppointment);
@@ -52,14 +54,24 @@ router.get('/reviews', getReviews);
 // ---------- Clientes ----------
 router.get('/clients', verifyToken, verifyRole(STAFF), getClients);
 router.post('/clients', verifyToken, verifyRole(STAFF), validateBody(S.createClientSchema), createClient);
+router.put('/clients/:id', verifyToken, verifyRole(STAFF), id, validateBody(S.updateClientSchema), updateClient);
+router.delete('/clients/:id', verifyToken, verifyRole(ADMIN), id, deleteClient);
 
 // ---------- Catálogo (ver: cualquiera logueado; modificar: Admin) ----------
 router.get('/catalog', verifyToken, getCatalog);
 router.post('/catalog', verifyToken, verifyRole(ADMIN), validateBody(S.createCatalogSchema), createCatalogItem);
 router.put('/catalog/:id', verifyToken, verifyRole(ADMIN), id, validateBody(S.updateCatalogSchema), updateCatalogItem);
+router.delete('/catalog/:id', verifyToken, verifyRole(ADMIN), id, deleteCatalogItem);
+
+// ---------- Pedidos de reposición de stock ----------
+router.get('/stock-requests', verifyToken, verifyRole(STAFF), getStockRequests);
+router.post('/stock-requests', verifyToken, verifyRole(STAFF), validateBody(S.createStockRequestSchema), createStockRequest);
+router.put('/stock-requests/:id/approve', verifyToken, verifyRole(ADMIN), id, resolveStockRequest(true));
+router.put('/stock-requests/:id/reject', verifyToken, verifyRole(ADMIN), id, resolveStockRequest(false));
 
 // ---------- Consultas (lectura personal) ----------
 router.get('/queries', verifyToken, verifyRole(STAFF), getQueries);
+router.put('/queries/:id', verifyToken, verifyRole(STAFF), id, validateBody(S.markQuerySchema), markQueryRead);
 
 // ---------- Turnos (los permisos finos por rol están en el controlador) ----------
 router.get('/appointments', verifyToken, getAppointments);
@@ -71,6 +83,7 @@ router.delete('/appointments/:id', verifyToken, verifyRole(ADMIN), id, deleteApp
 router.get('/works', verifyToken, verifyRole(STAFF), getRepairWorks);
 router.post('/works', verifyToken, verifyRole(STAFF), validateBody(S.createRepairWorkSchema), createRepairWork);
 router.put('/works/:id', verifyToken, verifyRole(STAFF), id, validateBody(S.updateRepairWorkSchema), updateRepairWork);
+router.put('/works/:id/items', verifyToken, verifyRole(STAFF), id, validateBody(S.replaceItemsSchema), replaceRepairItems);
 router.post('/works/photos', verifyToken, verifyRole(STAFF), upload.array('photos', 5), uploadPhotos);
 
 // ---------- Finanzas y estadísticas (Admin) ----------
@@ -81,9 +94,13 @@ router.put('/finances/transactions/:id', verifyToken, verifyRole(ADMIN), id, val
 router.delete('/finances/transactions/:id', verifyToken, verifyRole(ADMIN), id, deleteFinanceTransaction);
 
 router.get('/dashboard/stats', verifyToken, verifyRole(ADMIN), getDashboardStats);
+router.get('/settings/monthly-goal', verifyToken, verifyRole(ADMIN), getMonthlyGoal);
+router.put('/settings/monthly-goal', verifyToken, verifyRole(ADMIN), validateBody(S.monthlyGoalSchema), setMonthlyGoal);
 
 // ---------- Reseñas ----------
 router.post('/reviews', verifyToken, verifyRole(['Client']), validateBody(S.createReviewSchema), createReview);
+router.get('/reviews/all', verifyToken, verifyRole(ADMIN), getAllReviews);
+router.put('/reviews/:id', verifyToken, verifyRole(ADMIN), id, validateBody(S.updateReviewSchema), updateReview);
 router.delete('/reviews/:id', verifyToken, verifyRole(ADMIN), id, deleteReview);
 
 export default router;

@@ -1,7 +1,7 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { LayoutDashboard, Users, Calendar, LogOut, Package, PackagePlus, DollarSign, X, Snowflake } from 'lucide-react';
+import { LayoutDashboard, Users, Calendar, LogOut, Package, PackagePlus, DollarSign, X, Snowflake, ShieldCheck } from 'lucide-react';
 import { APP_VERSION } from '../config/business';
 
 const ROLE_LABELS = { Admin: 'Administrador', Technician: 'Técnico', Client: 'Cliente' };
@@ -61,10 +61,16 @@ const Sidebar = ({ isMobileOpen, closeMobileMenu }) => {
           )}
 
           {role === 'Admin' && (
-            <NavLink to="/finances" className={navClass}>
-              <DollarSign size={20} />
-              Finanzas
-            </NavLink>
+            <>
+              <NavLink to="/finances" className={navClass}>
+                <DollarSign size={20} />
+                Finanzas
+              </NavLink>
+              <NavLink to="/team" className={navClass}>
+                <ShieldCheck size={20} />
+                Equipo
+              </NavLink>
+            </>
           )}
 
           <NavLink to="/catalog" className={navClass}>

@@ -34,6 +34,12 @@ const RepairWork = sequelize.define('RepairWork', {
   totalCost: {
     type: DataTypes.DECIMAL(10, 2),
     defaultValue: 0.00
+  },
+  // Fecha en que la orden pasó a "Finalizado". Es la que define en qué mes se factura
+  // (antes se usaba updatedAt, que cambia con cualquier edición).
+  finishedAt: {
+    type: DataTypes.DATE,
+    allowNull: true
   }
 }, {
   timestamps: true

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useContext } from 'react';
 import api, { getErrorMessage } from '../api/axios';
 import { AuthContext } from '../context/AuthContext';
-import { UserPlus, Search, Clock, Trash2 } from 'lucide-react';
+import { UserPlus, Search, Clock, Trash2, Pencil } from 'lucide-react';
 import { notifySuccess, notifyError } from '../utils/notify';
 import { confirmDialog } from '../utils/confirm';
 import StatusBadge from '../components/StatusBadge';
@@ -15,6 +15,7 @@ const ClientsBoard = () => {
   const [showModal, setShowModal] = useState(false);
   const [newClient, setNewClient] = useState({ name: '', phone: '', address: '', email: '' });
   const [selectedClient, setSelectedClient] = useState(null);
+  const [editForm, setEditForm] = useState(null);
 
   useEffect(() => {
     fetchClients();
@@ -24,8 +25,46 @@ const ClientsBoard = () => {
     try {
       const { data } = await api.get('/clients');
       setClients(data);
+      return data;
     } catch (e) {
-      console.error(e);
+      notifyError(getErrorMessage(e, 'No se pudieron cargar los clientes'));
+      return [];
+    }
+  };
+
+  const openClient = (c) => {
+    setSelectedClient(c);
+    setEditForm(null);
+  };
+
+  const handleSaveClient = async (e) => {
+    e.preventDefault();
+    try {
+      await api.put(`/clients/${selectedClient.id}`, editForm);
+      const data = await fetchClients();
+      setSelectedClient(data.find(c => c.id === selectedClient.id) || null);
+      setEditForm(null);
+      notifySuccess('Datos del cliente actualizados');
+    } catch (err) {
+      notifyError(getErrorMessage(err, 'No se pudo actualizar el cliente'));
+    }
+  };
+
+  const handleDeleteClient = async () => {
+    const ok = await confirmDialog({
+      title: 'Eliminar cliente',
+      message: `Se eliminará la ficha de ${selectedClient.name}. Solo es posible si no tiene turnos registrados.`,
+      confirmText: 'Eliminar',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/clients/${selectedClient.id}`);
+      setSelectedClient(null);
+      fetchClients();
+      notifySuccess('Cliente eliminado');
+    } catch (err) {
+      notifyError(getErrorMessage(err, 'No se pudo eliminar el cliente'));
     }
   };
 
@@ -45,9 +84,12 @@ const ClientsBoard = () => {
     }
   };
 
-  const filtered = clients.filter(c => 
-    c.name.toLowerCase().includes(search.toLowerCase()) || 
-    c.phone.includes(search)
+  const term = search.trim().toLowerCase();
+  const filtered = clients.filter(c =>
+    !term ||
+    (c.name || '').toLowerCase().includes(term) ||
+    (c.phone || '').replace(/\D/g, '').includes(term.replace(/\D/g, '') || '~') ||
+    (c.address || '').toLowerCase().includes(term)
   );
 
   const handleAddClient = async (e) => {
@@ -115,14 +157,14 @@ const ClientsBoard = () => {
             </thead>
             <tbody>
               {filtered.map(c => (
-                <tr key={c.id} onClick={() => setSelectedClient(c)} style={{ cursor: 'pointer' }} className="stat-card-hover">
+                <tr key={c.id} onClick={() => openClient(c)} style={{ cursor: 'pointer' }} className="stat-card-hover">
                   <td data-label="Nombre" style={{ fontWeight: 500 }}>{c.name}</td>
                   <td data-label="Teléfono">{c.phone}</td>
                   <td data-label="Dirección">{c.address}</td>
                   <td data-label="Email" style={{ color: 'var(--text-secondary)' }}>{c.email || 'N/A'}</td>
                   <td data-label="Historial" style={{ textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
                     <button 
-                      onClick={() => setSelectedClient(c)} 
+                      onClick={() => openClient(c)} 
                       className="btn-secondary" 
                       style={{ padding: '4px 8px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                     >
@@ -168,8 +210,50 @@ const ClientsBoard = () => {
                   </span>
                   <h2 style={{ margin: '4px 0 0 0', fontSize: '1.5rem' }}>{selectedClient.name}</h2>
                 </div>
-                <button className="btn-secondary" onClick={() => setSelectedClient(null)}>Cerrar</button>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  {!editForm && (
+                    <button type="button" className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                      onClick={() => setEditForm({ name: selectedClient.name, phone: selectedClient.phone, address: selectedClient.address, email: selectedClient.email || '', notes: selectedClient.notes || '' })}>
+                      <Pencil size={14} /> Editar
+                    </button>
+                  )}
+                  {isAdmin && !editForm && appointmentsCount === 0 && !selectedClient.userId && (
+                    <button type="button" className="btn-secondary" style={{ color: 'var(--danger)' }} onClick={handleDeleteClient} aria-label="Eliminar cliente">
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                  <button type="button" className="btn-secondary allow-busy" onClick={() => setSelectedClient(null)}>Cerrar</button>
+                </div>
               </div>
+
+              {editForm && (
+                <form onSubmit={handleSaveClient} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '20px' }}>
+                  <div className="input-group" style={{ marginBottom: 0 }}>
+                    <label>Nombre</label>
+                    <input className="input-field" value={editForm.name} onChange={e => setEditForm({ ...editForm, name: e.target.value })} required />
+                  </div>
+                  <div className="input-group" style={{ marginBottom: 0 }}>
+                    <label>Teléfono</label>
+                    <input className="input-field" value={editForm.phone} onChange={e => setEditForm({ ...editForm, phone: e.target.value })} required />
+                  </div>
+                  <div className="input-group" style={{ marginBottom: 0, gridColumn: '1 / -1' }}>
+                    <label>Dirección</label>
+                    <input className="input-field" value={editForm.address} onChange={e => setEditForm({ ...editForm, address: e.target.value })} required />
+                  </div>
+                  <div className="input-group" style={{ marginBottom: 0 }}>
+                    <label>Email</label>
+                    <input type="email" className="input-field" value={editForm.email} onChange={e => setEditForm({ ...editForm, email: e.target.value })} />
+                  </div>
+                  <div className="input-group" style={{ marginBottom: 0 }}>
+                    <label>Notas internas</label>
+                    <input className="input-field" value={editForm.notes} onChange={e => setEditForm({ ...editForm, notes: e.target.value })} placeholder="Ej: tocar timbre B" />
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, gridColumn: '1 / -1' }}>
+                    <button type="submit" className="btn-primary">Guardar cambios</button>
+                    <button type="button" className="btn-secondary allow-busy" onClick={() => setEditForm(null)}>Cancelar</button>
+                  </div>
+                </form>
+              )}
 
               {/* Grid de Información de Contacto */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '20px', background: 'rgba(255,255,255,0.02)', padding: '12px', borderRadius: '8px', border: '1px solid var(--panel-border)' }}>

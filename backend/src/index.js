@@ -10,6 +10,7 @@ import { sequelize } from './models/index.js';
 import { connectDB } from './config/db.js';
 import apiRoutes from './routes/api.js';
 import { initSocket } from './socket.js';
+import { runMigrations } from './migrations.js';
 import { UPLOAD_DIR } from './middlewares/upload.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
 
@@ -93,6 +94,7 @@ const start = async () => {
   const alter = process.env.DB_SYNC_ALTER === 'true';
   try {
     await sequelize.sync(alter ? { alter: true } : {});
+    await runMigrations();
     console.log(`Modelos de BD sincronizados${alter ? ' (modo alter)' : ''}.`);
   } catch (error) {
     console.error('Error sincronizando la base de datos:', error.message);

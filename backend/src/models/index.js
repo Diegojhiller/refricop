@@ -9,6 +9,8 @@ import RepairPhoto from './RepairPhoto.js';
 import CustomerQuery from './CustomerQuery.js';
 import FinanceTransaction from './FinanceTransaction.js';
 import Review from './Review.js';
+import StockRequest from './StockRequest.js';
+import Setting from './Setting.js';
 
 // --- Relaciones ---
 User.hasOne(Client, { foreignKey: 'userId' });
@@ -38,6 +40,12 @@ Review.belongsTo(Client, { foreignKey: 'clientId' });
 Appointment.hasOne(Review, { foreignKey: 'appointmentId' });
 Review.belongsTo(Appointment, { foreignKey: 'appointmentId' });
 
+ServiceCatalog.hasMany(StockRequest, { foreignKey: 'serviceCatalogId' });
+StockRequest.belongsTo(ServiceCatalog, { foreignKey: 'serviceCatalogId' });
+
+User.hasMany(StockRequest, { foreignKey: 'requesterId', as: 'stockRequests' });
+StockRequest.belongsTo(User, { foreignKey: 'requesterId', as: 'requester' });
+
 export {
   sequelize,
   User,
@@ -49,5 +57,7 @@ export {
   RepairPhoto,
   CustomerQuery,
   FinanceTransaction,
-  Review
+  Review,
+  StockRequest,
+  Setting
 };

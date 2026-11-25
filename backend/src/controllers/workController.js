@@ -1,9 +1,11 @@
-import { Appointment, RepairWork, RepairItem, RepairPhoto, Client, User, CustomerQuery, ServiceCatalog, FinanceTransaction, Review, sequelize } from '../models/index.js';
+import { Appointment, RepairWork, RepairItem, RepairPhoto, Client, User, CustomerQuery, ServiceCatalog, FinanceTransaction, Review, Setting, sequelize } from '../models/index.js';
 import { Op } from 'sequelize';
 import { httpError } from '../utils/httpError.js';
 import { removeUploadedFiles } from '../middlewares/upload.js';
 import { emitNewAppointment } from '../socket.js';
 import { uploadPhotosSchema } from '../validation/schemas.js';
+import { findOrCreateClient } from '../services/clientService.js';
+import { computeFinanceSummary } from '../services/financeService.js';
 
 // ---------- Helpers de permisos ----------
 const isAdmin = (user) => user?.role === 'Admin';
@@ -34,6 +36,40 @@ const assertClientExists = async (clientId) => {
   if (!client) throw httpError(400, 'El cliente seleccionado no existe');
 };
 
+// Un técnico no puede tener dos visitas a menos de 1 hora de diferencia
+const SLOT_MINUTES = 60;
+const assertTechnicianAvailable = async ({ technicianId, date, excludeId = null }) => {
+  if (technicianId == null || !date) return;
+  const t = new Date(date).getTime();
+  const margin = (SLOT_MINUTES - 1) * 60 * 1000;
+  const where = {
+    technicianId,
+    status: { [Op.in]: ['Solicitado', 'Confirmado', 'En Curso'] },
+    date: { [Op.between]: [new Date(t - margin), new Date(t + margin)] }
+  };
+  if (excludeId) where.id = { [Op.ne]: excludeId };
+  const clash = await Appointment.findOne({ where });
+  if (clash) {
+    const when = new Date(clash.date).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: process.env.TZ || 'America/Argentina/Cordoba' });
+    throw httpError(409, `El técnico ya tiene otra visita a las ${when} (turno #${clash.id}). Elegí otro horario.`);
+  }
+};
+
+// Al finalizar una orden se registra la fecha de facturación y se completa el turno
+const syncFinishedState = async (work, previousStatus, transaction) => {
+  if (work.status === 'Finalizado' && previousStatus !== 'Finalizado') {
+    work.finishedAt = new Date();
+  } else if (work.status !== 'Finalizado') {
+    work.finishedAt = null;
+  }
+  if (work.status === 'Finalizado') {
+    await Appointment.update(
+      { status: 'Completado' },
+      { where: { id: work.appointmentId, status: { [Op.ne]: 'Completado' } }, transaction }
+    );
+  }
+};
+
 // ---------- Turnos ----------
 
 // POST público: un visitante sin cuenta solicita un turno.
@@ -41,9 +77,13 @@ const assertClientExists = async (clientId) => {
 export const bookAppointment = async (req, res) => {
   const { date, notes, clientName, clientPhone, clientAddress, latitude, longitude, equipmentBrand, equipmentModel, equipmentFrigocalories } = req.body;
 
+  // Se vincula a la ficha del cliente (por teléfono) o se crea una nueva: así su historial queda completo
+  const { client } = await findOrCreateClient({ name: clientName, phone: clientPhone, address: clientAddress });
+
   const newAppointment = await Appointment.create({
     date,
     notes,
+    clientId: client.id,
     clientNameStr: clientName,
     clientPhoneStr: clientPhone,
     clientAddressStr: clientAddress,
@@ -79,9 +119,17 @@ export const createAppointment = async (req, res) => {
     await assertClientExists(clientId);
 
     if (!clientId && !clientName) throw httpError(400, 'Indica un cliente registrado o el nombre del cliente');
+    await assertTechnicianAvailable({ technicianId: finalTechnicianId, date });
+
+    // Sin cliente elegido: se busca por teléfono o se crea su ficha
+    let finalClientId = clientId ?? null;
+    if (!finalClientId) {
+      const { client } = await findOrCreateClient({ name: clientName, phone: clientPhone, address: clientAddress });
+      finalClientId = client.id;
+    }
 
     Object.assign(data, {
-      clientId: clientId ?? null,
+      clientId: finalClientId,
       clientNameStr: clientName ?? null,
       clientPhoneStr: clientPhone ?? null,
       clientAddressStr: clientAddress ?? null,
@@ -157,6 +205,13 @@ export const updateAppointment = async (req, res) => {
 
   if (changed.includes('technicianId')) await assertTechnicianExists(body.technicianId);
   if (changed.includes('clientId')) await assertClientExists(body.clientId);
+  if (changed.includes('technicianId') || changed.includes('date')) {
+    await assertTechnicianAvailable({
+      technicianId: changed.includes('technicianId') ? body.technicianId : appointment.technicianId,
+      date: changed.includes('date') ? body.date : appointment.date,
+      excludeId: appointment.id
+    });
+  }
 
   for (const k of changed) appointment[fieldMap[k]] = body[k];
 
@@ -213,6 +268,14 @@ export const createQuery = async (req, res) => {
   res.status(201).json({ id: newQuery.id, message: 'Consulta enviada' });
 };
 
+export const markQueryRead = async (req, res) => {
+  const query = await CustomerQuery.findByPk(req.validParams.id);
+  if (!query) throw httpError(404, 'Consulta no encontrada');
+  query.read = req.body.read ?? true;
+  await query.save();
+  res.json(query);
+};
+
 export const getQueries = async (req, res) => {
   const queries = await CustomerQuery.findAll({ order: [['createdAt', 'DESC']] });
   res.status(200).json(queries);
@@ -228,6 +291,41 @@ const loadWorkForUser = async (id, user, options = {}) => {
     throw httpError(403, 'Esta orden no pertenece a tus turnos');
   }
   return work;
+};
+
+// Agrega los ítems a la orden descontando stock. Devuelve el total.
+// previousPrices: precios ya aplicados por serviceCatalogId (al editar, el técnico no pierde
+// un descuento que haya puesto el Admin).
+const applyItems = async (work, items, user, transaction, previousPrices = {}) => {
+  let totalCost = 0;
+  for (const item of items) {
+    // Bloqueo de fila: evita que dos órdenes simultáneas descuenten el mismo stock
+    const catItem = await ServiceCatalog.findByPk(item.serviceCatalogId, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!catItem) throw httpError(400, `El ítem de catálogo #${item.serviceCatalogId} no existe`);
+
+    let price = parseFloat(catItem.defaultPrice);
+    if (isAdmin(user) && item.priceApplied !== undefined) price = item.priceApplied;
+    else if (previousPrices[catItem.id] !== undefined) price = previousPrices[catItem.id];
+
+    // Los servicios "General" (mano de obra) no manejan stock
+    if (catItem.category !== 'General') {
+      if (catItem.stock < item.quantity) {
+        throw httpError(400, `Stock insuficiente de "${catItem.name}" (disponible: ${catItem.stock})`);
+      }
+      catItem.stock -= item.quantity;
+      await catItem.save({ transaction });
+    }
+
+    await RepairItem.create({
+      quantity: item.quantity,
+      priceApplied: price,
+      repairWorkId: work.id,
+      serviceCatalogId: catItem.id
+    }, { transaction });
+
+    totalCost += price * item.quantity;
+  }
+  return Math.round(totalCost * 100) / 100;
 };
 
 // Los precios y el stock se calculan en el servidor a partir del catálogo.
@@ -251,36 +349,10 @@ export const createRepairWork = async (req, res) => {
       appointmentId, equipmentType, equipmentBrand, equipmentModel, equipmentFrigocalories, diagnosis, status
     }, { transaction });
 
-    let totalCost = 0;
-    for (const item of items) {
-      // Bloqueo de fila: evita que dos órdenes simultáneas descuenten el mismo stock
-      const catItem = await ServiceCatalog.findByPk(item.serviceCatalogId, { transaction, lock: transaction.LOCK.UPDATE });
-      if (!catItem) throw httpError(400, `El ítem de catálogo #${item.serviceCatalogId} no existe`);
-
-      const price = isAdmin(user) && item.priceApplied !== undefined
-        ? item.priceApplied
-        : parseFloat(catItem.defaultPrice);
-
-      // Los servicios "General" (mano de obra) no manejan stock
-      if (catItem.category !== 'General') {
-        if (catItem.stock < item.quantity) {
-          throw httpError(400, `Stock insuficiente de "${catItem.name}" (disponible: ${catItem.stock})`);
-        }
-        catItem.stock -= item.quantity;
-        await catItem.save({ transaction });
-      }
-
-      await RepairItem.create({
-        quantity: item.quantity,
-        priceApplied: price,
-        repairWorkId: work.id,
-        serviceCatalogId: catItem.id
-      }, { transaction });
-
-      totalCost += price * item.quantity;
-    }
+    const totalCost = await applyItems(work, items, user, transaction);
 
     work.totalCost = Math.round(totalCost * 100) / 100;
+    await syncFinishedState(work, null, transaction);
     await work.save({ transaction });
     return work;
   });
@@ -291,7 +363,7 @@ export const createRepairWork = async (req, res) => {
 export const getRepairWorks = async (req, res) => {
   const appointmentInclude = {
     model: Appointment,
-    include: [{ model: Client, attributes: ['name', 'address'] }]
+    include: [{ model: Client, attributes: ['name', 'address', 'phone'] }]
   };
   // El técnico solo ve las órdenes de sus turnos
   if (isTechnician(req.user)) {
@@ -321,6 +393,7 @@ export const updateRepairWork = async (req, res) => {
     throw httpError(403, 'Solo un administrador puede modificar el costo total');
   }
 
+  const previousStatus = repair.status;
   if (status !== undefined) repair.status = status;
   if (isAdmin(user) && totalCost !== undefined) repair.totalCost = totalCost;
   if (diagnosis !== undefined) repair.diagnosis = diagnosis;
@@ -329,8 +402,40 @@ export const updateRepairWork = async (req, res) => {
   if (equipmentModel !== undefined) repair.equipmentModel = equipmentModel;
   if (equipmentFrigocalories !== undefined) repair.equipmentFrigocalories = equipmentFrigocalories;
 
-  await repair.save();
+  await sequelize.transaction(async (transaction) => {
+    await syncFinishedState(repair, previousStatus, transaction);
+    await repair.save({ transaction });
+  });
   res.json(repair);
+};
+
+// PUT /works/:id/items: reemplaza los repuestos/servicios de una orden.
+// Devuelve al stock lo que se quitó, descuenta lo nuevo y recalcula el total.
+export const replaceRepairItems = async (req, res) => {
+  const user = req.user;
+  const { items } = req.body;
+  await loadWorkForUser(req.validParams.id, user);
+
+  const work = await sequelize.transaction(async (transaction) => {
+    const w = await RepairWork.findByPk(req.validParams.id, { transaction, lock: transaction.LOCK.UPDATE });
+    const oldItems = await RepairItem.findAll({ where: { repairWorkId: w.id }, include: [ServiceCatalog], transaction });
+
+    const previousPrices = {};
+    for (const it of oldItems) {
+      previousPrices[it.serviceCatalogId] = parseFloat(it.priceApplied);
+      if (it.ServiceCatalog && it.ServiceCatalog.category !== 'General') {
+        await ServiceCatalog.increment('stock', { by: it.quantity, where: { id: it.serviceCatalogId }, transaction });
+      }
+    }
+    await RepairItem.destroy({ where: { repairWorkId: w.id }, transaction });
+
+    w.totalCost = await applyItems(w, items, user, transaction, previousPrices);
+    await w.save({ transaction });
+    return w;
+  });
+
+  const full = await RepairWork.findByPk(work.id, { include: [{ model: RepairItem, include: [ServiceCatalog] }] });
+  res.json(full);
 };
 
 export const uploadPhotos = async (req, res) => {
@@ -353,39 +458,9 @@ export const uploadPhotos = async (req, res) => {
 
 // ---------- Finanzas ----------
 export const getFinances = async (req, res) => {
-  const today = new Date();
-  const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-
-  const completedWorks = await RepairWork.findAll({
-    where: { status: 'Finalizado' },
-    attributes: ['totalCost', 'updatedAt', 'equipmentType']
-  });
-
-  const manualTransactions = await FinanceTransaction.findAll({ order: [['date', 'DESC']] });
-
-  let totalHistorico = 0;
-  let totalMensual = 0;
-
-  completedWorks.forEach(w => {
-    const cost = parseFloat(w.totalCost) || 0;
-    totalHistorico += cost;
-    if (new Date(w.updatedAt) >= startOfMonth) totalMensual += cost;
-  });
-
-  manualTransactions.forEach(t => {
-    const amt = parseFloat(t.amount) || 0;
-    const val = t.type === 'Ingreso' ? amt : -amt;
-    totalHistorico += val;
-    if (new Date(t.date) >= startOfMonth) totalMensual += val;
-  });
-
-  res.status(200).json({
-    totalHistorico,
-    totalMensual,
-    trabajosFinalizados: completedWorks.length,
-    completedWorks,
-    manualTransactions
-  });
+  const summary = await computeFinanceSummary();
+  const goal = await Setting.findByPk('monthlyGoal');
+  res.status(200).json({ ...summary, monthlyGoal: goal ? Number(goal.value) : null });
 };
 
 export const getFinanceTransactions = async (req, res) => {
@@ -435,16 +510,9 @@ export const getDashboardStats = async (req, res) => {
 
   const registeredClientsCount = await Client.count();
 
-  const startOfMonth = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1);
-  const completedWorks = await RepairWork.findAll({
-    where: { status: 'Finalizado' },
-    attributes: ['totalCost', 'updatedAt']
-  });
-
-  let estimatedRevenue = 0;
-  completedWorks.forEach(w => {
-    if (new Date(w.updatedAt) >= startOfMonth) estimatedRevenue += parseFloat(w.totalCost) || 0;
-  });
+  // Mismo cálculo que la pantalla de Finanzas
+  const summary = await computeFinanceSummary();
+  const estimatedRevenue = summary.month.income;
 
   const upcomingAppointments = await Appointment.findAll({
     where: {
