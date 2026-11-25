@@ -1,15 +1,22 @@
-import React, { useState, useContext } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import React, { useState, useContext, useEffect } from 'react';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { notifyInfo } from '../utils/notify';
 import api, { getErrorMessage } from '../api/axios';
 import { AuthContext } from '../context/AuthContext';
 import { ShieldCheck, Lock, Mail } from 'lucide-react';
-import { ThemeToggle } from '../App';
+import ThemeToggle from '../components/ThemeToggle';
+import { notifyError } from '../utils/notify';
 
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const { loginContext } = useContext(AuthContext);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  useEffect(() => {
+    if (searchParams.get('expired')) notifyInfo('Tu sesión venció. Volvé a iniciar sesión.');
+  }, [searchParams]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -18,7 +25,7 @@ const Login = () => {
       loginContext(data.user, data.token);
       navigate('/dashboard');
     } catch (error) {
-      alert(getErrorMessage(error, 'Error al iniciar sesión. Comprueba tus credenciales.'));
+      notifyError(getErrorMessage(error, 'Error al iniciar sesión. Comprueba tus credenciales.'));
     }
   };
 
@@ -69,9 +76,12 @@ const Login = () => {
           </div>
 
           <button type="submit" className="btn-primary" style={{ width: '100%', marginTop: '10px' }}>
-            Ingresar al Sistema
+            Ingresar
           </button>
         </form>
+        <p className="muted-text" style={{ marginTop: '18px' }}>
+          ¿No tenés cuenta? <Link to="/register">Registrate</Link>
+        </p>
       </div>
     </div>
   );

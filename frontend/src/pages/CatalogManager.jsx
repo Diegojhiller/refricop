@@ -2,6 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import api, { getErrorMessage } from '../api/axios';
 import { AuthContext } from '../context/AuthContext';
 import { PackagePlus, Tag } from 'lucide-react';
+import { notifySuccess, notifyError } from '../utils/notify';
 
 const CatalogManager = () => {
   const { user } = useContext(AuthContext);
@@ -34,7 +35,7 @@ const CatalogManager = () => {
       setRequests(updated);
       localStorage.setItem('refricop_replenish_requests', JSON.stringify(updated));
 
-      alert(`¡Solicitud enviada!\n\nSe ha solicitado la cantidad de ${replenishQty} unidad(es) de "${selectedItem.name}" al proveedor/administrador.`);
+      notifySuccess(`Solicitud enviada: ${replenishQty} unidad(es) de "${selectedItem.name}".`);
       setIsSubmittingOrder(false);
       setReplenishQty(1);
       setReplenishNotes('');
@@ -53,9 +54,9 @@ const CatalogManager = () => {
       const updated = requests.map(r => r.id === reqId ? { ...r, status: 'Aprobado' } : r);
       setRequests(updated);
       localStorage.setItem('refricop_replenish_requests', JSON.stringify(updated));
-      alert('Solicitud de abastecimiento aprobada e inventario actualizado.');
+      notifySuccess('Solicitud de abastecimiento aprobada e inventario actualizado.');
     } catch (err) {
-      alert(getErrorMessage(err, 'Error al actualizar el inventario.'));
+      notifyError(getErrorMessage(err, 'Error al actualizar el inventario.'));
     }
   };
 
@@ -86,7 +87,7 @@ const CatalogManager = () => {
       setNewItem({ name: '', category: 'General', defaultPrice: '', description: '', stock: 0 });
       fetchCatalog();
     } catch (e) {
-      alert(getErrorMessage(e, 'Error creando ítem'));
+      notifyError(getErrorMessage(e, 'Error creando ítem'));
     }
   };
 

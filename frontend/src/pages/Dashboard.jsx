@@ -1,8 +1,13 @@
 import React, { useContext, useState, useEffect } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { Wrench, Calendar, Users, DollarSign, MapPin, Phone, Trash2, Camera, CheckCircle, ArrowUpRight, PlusCircle, Activity, Clock, TrendingUp, Snowflake } from 'lucide-react';
+import { Wrench, Calendar, Users, DollarSign, MapPin, Phone, Trash2, Camera, CheckCircle, ArrowUpRight, PlusCircle, Activity, Package, ChevronDown, ChevronUp } from 'lucide-react';
+import StatusBadge from '../components/StatusBadge';
+import { statusColor } from '../utils/status';
+import { formatDateTime, formatDateTimeLong, formatMoney } from '../utils/format';
 import api, { getErrorMessage } from '../api/axios';
 import { Link } from 'react-router-dom';
+import { notifySuccess, notifyError } from '../utils/notify';
+import { confirmDialog } from '../utils/confirm';
 
 const StatCard = ({ title, value, icon, color, gradient, to }) => {
   const content = (
@@ -20,15 +25,7 @@ const StatCard = ({ title, value, icon, color, gradient, to }) => {
       </div>
       <div style={{ flex: 1 }}>
         <h3 style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{title}</h3>
-        <p style={{ 
-          fontSize: '1.9rem', 
-          fontWeight: 'bold', 
-          margin: 0, 
-          letterSpacing: '-0.02em', 
-          background: 'linear-gradient(180deg, #ffffff 0%, #b0b0b0 100%)', 
-          WebkitBackgroundClip: 'text', 
-          WebkitTextFillColor: 'transparent' 
-        }}>{value}</p>
+        <p className="stat-value">{value}</p>
       </div>
       {to && (
         <ArrowUpRight size={18} style={{ color: 'var(--text-secondary)', opacity: 0.5, alignSelf: 'flex-start', marginTop: '2px' }} />
@@ -105,6 +102,7 @@ const Dashboard = () => {
   const [files, setFiles] = useState([]);
   
   const [currentItemId, setCurrentItemId] = useState('');
+  const [showHistory, setShowHistory] = useState(false);
   const [currentQty, setCurrentQty] = useState(1);
 
   useEffect(() => {
@@ -170,7 +168,7 @@ const Dashboard = () => {
         equipmentModel: clientEquipmentModel,
         equipmentFrigocalories: clientEquipmentFrigocalories
       });
-      alert('¡Turno solicitado con éxito! El administrador lo revisará pronto.');
+      notifySuccess('¡Turno solicitado con éxito! El administrador lo revisará pronto.');
       setShowBookModal(false);
       setNewApptDate('');
       setNewApptSymptom('');
@@ -183,7 +181,7 @@ const Dashboard = () => {
       const { data } = await api.get('/appointments');
       setAppointments(data);
     } catch (err) {
-      alert(getErrorMessage(err, 'Error al solicitar el turno.'));
+      notifyError(getErrorMessage(err, 'Error al solicitar el turno.'));
     }
   };
 
@@ -195,7 +193,7 @@ const Dashboard = () => {
         comment: reviewComment,
         appointmentId: reviewApptId
       });
-      alert('¡Muchas gracias por tu reseña! Tu opinión nos ayuda a mejorar.');
+      notifySuccess('¡Muchas gracias por tu reseña! Tu opinión nos ayuda a mejorar.');
       setShowReviewModal(false);
       setReviewApptId(null);
       setRating(5);
@@ -205,19 +203,19 @@ const Dashboard = () => {
       const { data } = await api.get('/appointments');
       setAppointments(data);
     } catch (err) {
-      alert(getErrorMessage(err, 'Error al enviar la reseña.'));
+      notifyError(getErrorMessage(err, 'Error al enviar la reseña.'));
     }
   };
 
   const handleDeleteAppointment = async (id) => {
-    if (window.confirm('¿Estás seguro de que deseas eliminar este turno permanentemente? Se borrarán también las órdenes de trabajo asociadas.')) {
+    if (await confirmDialog({ title: 'Eliminar turno', message: 'Se borrará el turno junto con su orden de trabajo, fotos y reseña. Esta acción no se puede deshacer.', confirmText: 'Eliminar', danger: true })) {
       try {
         await api.delete(`/appointments/${id}`);
-        alert('Turno eliminado correctamente.');
+        notifySuccess('Turno eliminado correctamente.');
         const { data } = await api.get('/dashboard/stats');
         setStats(data);
       } catch (err) {
-        alert(getErrorMessage(err, 'Error al eliminar el turno.'));
+        notifyError(getErrorMessage(err, 'Error al eliminar el turno.'));
       }
     }
   };
@@ -229,7 +227,7 @@ const Dashboard = () => {
       const { data } = await api.get('/appointments');
       setAppointments(data);
     } catch (err) {
-      alert(getErrorMessage(err, 'Error al iniciar servicio'));
+      notifyError(getErrorMessage(err, 'Error al iniciar servicio'));
     }
   };
 
@@ -304,7 +302,7 @@ const Dashboard = () => {
       // 3. Marcar turno como completado
       await api.put(`/appointments/${selectedAppt.id}`, { status: 'Completado' });
 
-      alert('¡Servicio cerrado y orden guardada correctamente!');
+      notifySuccess('¡Servicio cerrado y orden guardada correctamente!');
       setShowOrderModal(false);
 
       // Limpiar
@@ -319,9 +317,27 @@ const Dashboard = () => {
       setAppointments(data);
     } catch (err) {
       console.error(err);
-      alert(getErrorMessage(err, 'Error guardando el reporte del servicio.'));
+      notifyError(getErrorMessage(err, 'Error guardando el reporte del servicio.'));
     }
   };
+
+  // Turnos activos (el más próximo primero) e historial (el más reciente primero)
+  const ACTIVE_STATUS = ['Solicitado', 'Confirmado', 'En Curso'];
+  const activeAppointments = appointments
+    .filter(a => ACTIVE_STATUS.includes(a.status))
+    .sort((a, b) => new Date(a.date) - new Date(b.date));
+  const pastAppointments = appointments
+    .filter(a => !ACTIVE_STATUS.includes(a.status))
+    .sort((a, b) => new Date(b.date) - new Date(a.date));
+  const visibleAppointments = showHistory ? [...activeAppointments, ...pastAppointments] : activeAppointments;
+
+  const historyToggle = pastAppointments.length > 0 && (
+    <button type="button" className="btn-secondary allow-busy" onClick={() => setShowHistory(!showHistory)}
+      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', width: '100%' }}>
+      {showHistory ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+      {showHistory ? 'Ocultar historial' : `Ver historial (${pastAppointments.length} completados o cancelados)`}
+    </button>
+  );
 
   // --- RENDER VISTA CLIENTE ---
   if (isClient) {
@@ -349,11 +365,7 @@ const Dashboard = () => {
 
         {/* Modal: Solicitar Turno */}
         {showBookModal && (
-          <div style={{
-            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-            background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)',
-            display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000
-          }}>
+          <div className="modal-backdrop">
             <div className="glass-panel animate-fade-in" style={{ width: '90%', maxWidth: '450px', padding: '24px' }}>
               <h3 style={{ fontSize: '1.25rem', marginBottom: '16px', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '12px' }}>
                 🗓️ Solicitar Visita Técnica
@@ -437,11 +449,7 @@ const Dashboard = () => {
 
         {/* Modal: Escribir Reseña */}
         {showReviewModal && (
-          <div style={{
-            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-            background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)',
-            display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000
-          }}>
+          <div className="modal-backdrop">
             <div className="glass-panel animate-fade-in" style={{ width: '90%', maxWidth: '450px', padding: '24px', textAlign: 'center' }}>
               <h3 style={{ fontSize: '1.25rem', marginBottom: '8px' }}>⭐ Calificar Servicio</h3>
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '16px' }}>
@@ -487,22 +495,6 @@ const Dashboard = () => {
           <div>
             <h1 style={{ marginBottom: '8px' }}>¡Hola, {user?.name}!</h1>
             <p style={{ color: 'var(--text-secondary)' }}>Bienvenido a tu panel de control de Refricop.</p>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold', fontSize: '1.3rem' }}>
-            <div style={{
-              background: 'linear-gradient(135deg, var(--accent-blue) 0%, var(--accent-cyan) 100%)',
-              padding: '6px',
-              borderRadius: '8px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 0 10px rgba(6, 182, 212, 0.35)'
-            }}>
-              <Snowflake size={18} color="white" />
-            </div>
-            <span style={{ letterSpacing: '0.05em', color: 'var(--text-primary)' }}>
-              REFRI<span style={{ color: 'var(--accent-cyan)' }}>COP</span>
-            </span>
           </div>
         </div>
 
@@ -552,28 +544,18 @@ const Dashboard = () => {
           </h2>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', textAlign: 'left' }}>
-            {appointments.map(appt => (
-              <div key={appt.id} className="glass-panel" style={{ background: 'rgba(255,255,255,0.01)', borderLeft: `4px solid ${appt.status === 'Solicitado' ? 'var(--warning)' : appt.status === 'Confirmado' ? 'var(--success)' : appt.status === 'En Curso' ? 'var(--accent-blue)' : 'var(--text-secondary)'}` }}>
+            {visibleAppointments.map(appt => (
+              <div key={appt.id} className="glass-panel" style={{ background: 'rgba(255,255,255,0.01)', borderLeft: `4px solid ${statusColor(appt.status)}` }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '10px' }}>
                   <div>
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Turno #{appt.id}</span>
                     <h3 style={{ fontSize: '1.1rem', marginTop: '2px', color: 'var(--text-primary)' }}>🛠️ {appt.notes}</h3>
                   </div>
-                  <span style={{
-                    padding: '4px 8px', borderRadius: '4px', fontSize: '0.75rem', fontWeight: 'bold',
-                    background: appt.status === 'Solicitado' ? 'rgba(245, 158, 11, 0.15)' : 
-                               appt.status === 'Confirmado' ? 'rgba(16, 185, 129, 0.15)' : 
-                               appt.status === 'En Curso' ? 'rgba(59, 130, 246, 0.15)' : 'rgba(255, 255, 255, 0.1)',
-                    color: appt.status === 'Solicitado' ? 'var(--warning)' : 
-                           appt.status === 'Confirmado' ? 'var(--success)' : 
-                           appt.status === 'En Curso' ? 'var(--accent-blue)' : 'var(--text-secondary)'
-                  }}>
-                    {appt.status}
-                  </span>
+                  <StatusBadge status={appt.status} />
                 </div>
 
                 <div style={{ display: 'flex', gap: '20px', fontSize: '0.85rem', color: 'var(--text-secondary)', margin: '12px 0 12px 0', flexWrap: 'wrap' }}>
-                  <span>📅 Fecha: <strong>{new Date(appt.date).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} hs</strong></span>
+                  <span>📅 Fecha: <strong>{formatDateTimeLong(appt.date)} hs</strong></span>
                   <span>📍 Dirección registrada: {appt.clientAddressStr || appt.Client?.address}</span>
                   {appt.User && <span>👨‍🔧 Técnico: <strong>{appt.User.name}</strong></span>}
                 </div>
@@ -605,14 +587,14 @@ const Dashboard = () => {
                   {appt.status === 'Solicitado' && (
                     <button 
                       onClick={async () => {
-                        if (window.confirm("¿Seguro que deseas cancelar esta solicitud de turno?")) {
+                        if (await confirmDialog({ title: 'Cancelar solicitud', message: '¿Seguro que deseas cancelar esta solicitud de turno?', confirmText: 'Sí, cancelar', cancelText: 'Volver', danger: true })) {
                           try {
                             await api.put(`/appointments/${appt.id}`, { status: 'Cancelado' });
-                            alert('Turno cancelado correctamente.');
+                            notifySuccess('Turno cancelado correctamente.');
                             const { data } = await api.get('/appointments');
                             setAppointments(data);
                           } catch (err) {
-                            alert(getErrorMessage(err, 'Error al cancelar el turno.'));
+                            notifyError(getErrorMessage(err, 'Error al cancelar el turno.'));
                           }
                         }
                       }}
@@ -626,11 +608,12 @@ const Dashboard = () => {
               </div>
             ))}
 
-            {appointments.length === 0 && (
-              <p style={{ color: 'var(--text-secondary)', textAlign: 'center', padding: '32px' }}>
-                No tienes turnos agendados. Haz clic en "Solicitar Visita Técnica" para comenzar.
+            {activeAppointments.length === 0 && (
+              <p style={{ color: 'var(--text-secondary)', textAlign: 'center', padding: '24px' }}>
+                No tenés turnos pendientes. Tocá "Solicitar Visita Técnica" para pedir uno.
               </p>
             )}
+            {historyToggle}
           </div>
         </div>
       </div>
@@ -696,7 +679,7 @@ const Dashboard = () => {
                   <select className="input-field" style={{ flex: 1 }} value={currentItemId} onChange={e => setCurrentItemId(e.target.value)}>
                     <option value="">-- Añadir desde Catálogo --</option>
                     {catalogItems.map(item => (
-                      <option key={item.id} value={item.id}>{item.name} (${parseFloat(item.defaultPrice).toLocaleString()})</option>
+                      <option key={item.id} value={item.id}>{item.name} ({formatMoney(item.defaultPrice)})</option>
                     ))}
                   </select>
                   <input type="number" min="1" className="input-field" style={{ width: '70px' }} value={currentQty} onChange={e => setCurrentQty(e.target.value)} />
@@ -709,7 +692,7 @@ const Dashboard = () => {
                       <div key={index} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '4px', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '4px' }}>
                         <span>{item.name} (x{item.quantity})</span>
                         <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                          <span style={{ color: 'var(--success)', fontWeight: 'bold' }}>${(item.priceApplied * item.quantity).toLocaleString()}</span>
+                          <span style={{ color: 'var(--success)', fontWeight: 'bold' }}>{formatMoney(item.priceApplied * item.quantity)}</span>
                           <button type="button" style={{ background: 'transparent', border: 'none', color: 'var(--danger)', cursor: 'pointer' }} onClick={() => handleRemoveItem(index)}>
                             <Trash2 size={14} />
                           </button>
@@ -748,22 +731,15 @@ const Dashboard = () => {
         )}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', textAlign: 'left' }}>
-          {appointments.map(appt => (
-            <div key={appt.id} className="glass-panel quick-action-card" style={{ borderLeft: `4px solid ${appt.status === 'Confirmado' ? 'var(--success)' : appt.status === 'En Curso' ? 'var(--accent-blue)' : 'var(--panel-border)'}` }}>
+          <h2 style={{ fontSize: '1.15rem' }}>Próximas visitas ({activeAppointments.length})</h2>
+          {visibleAppointments.map(appt => (
+            <div key={appt.id} className="glass-panel quick-action-card" style={{ borderLeft: `4px solid ${statusColor(appt.status)}` }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
                 <div>
                   <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Turno #{appt.id}</span>
                   <h3 style={{ fontSize: '1.1rem', marginTop: '2px' }}>{appt.clientNameStr || appt.Client?.name}</h3>
                 </div>
-                <span style={{
-                  padding: '4px 8px', borderRadius: '4px', fontSize: '0.75rem', fontWeight: 'bold',
-                  background: appt.status === 'Confirmado' ? 'rgba(16, 185, 129, 0.15)' : 
-                             appt.status === 'En Curso' ? 'rgba(59, 130, 246, 0.15)' : 'rgba(255, 255, 255, 0.1)',
-                  color: appt.status === 'Confirmado' ? 'var(--success)' : 
-                         appt.status === 'En Curso' ? 'var(--accent-blue)' : 'var(--text-secondary)'
-                }}>
-                  {appt.status}
-                </span>
+                <StatusBadge status={appt.status} />
               </div>
 
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '8px' }}>
@@ -782,7 +758,7 @@ const Dashboard = () => {
                 )}
                 
                 <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Calendar size={14} /> Pactado para: {new Date(appt.date).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} hs
+                  <Calendar size={14} /> Pactado para: {formatDateTimeLong(appt.date)} hs
                 </span>
               </div>
 
@@ -799,11 +775,11 @@ const Dashboard = () => {
                       <Wrench size={14} /> Completar y Reportar
                     </button>
                   )}
-                  <button className="btn-secondary" onClick={() => {
-                    if (window.confirm("¿Seguro que deseas cancelar esta visita?")) {
+                  <button className="btn-secondary" onClick={async () => {
+                    if (await confirmDialog({ title: 'Cancelar visita', message: '¿Seguro que deseas cancelar esta visita? El cliente deberá pedir un nuevo turno.', confirmText: 'Sí, cancelar', cancelText: 'Volver', danger: true })) {
                       api.put(`/appointments/${appt.id}`, { status: 'Cancelado' })
                         .then(() => api.get('/appointments').then(({ data }) => setAppointments(data)))
-                        .catch((err) => alert(getErrorMessage(err, 'Error al cancelar turno')));
+                        .catch((err) => notifyError(getErrorMessage(err, 'Error al cancelar turno')));
                     }
                   }} style={{ fontSize: '0.85rem' }}>
                     Cancelar Visita
@@ -812,9 +788,10 @@ const Dashboard = () => {
               )}
             </div>
           ))}
-          {appointments.length === 0 && (
-            <p style={{ color: 'var(--text-secondary)', textAlign: 'center', padding: '32px' }}>No tienes visitas asignadas en tu agenda para hoy.</p>
+          {activeAppointments.length === 0 && (
+            <p style={{ color: 'var(--text-secondary)', textAlign: 'center', padding: '24px' }}>No tenés visitas pendientes asignadas.</p>
           )}
+          {historyToggle}
         </div>
       </div>
     );
@@ -850,24 +827,6 @@ const Dashboard = () => {
           </h1>
           <p style={{ color: 'var(--text-secondary)' }}>Panel ejecutivo y resumen general de operaciones - Refricop.</p>
         </div>
-
-        {/* Banner de Marca en el Dashboard */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold', fontSize: '1.3rem' }}>
-          <div style={{
-            background: 'linear-gradient(135deg, var(--accent-blue) 0%, var(--accent-cyan) 100%)',
-            padding: '6px',
-            borderRadius: '8px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 0 10px rgba(6, 182, 212, 0.35)'
-          }}>
-            <Snowflake size={18} color="white" />
-          </div>
-          <span style={{ letterSpacing: '0.05em', color: 'var(--text-primary)' }}>
-            REFRI<span style={{ color: 'var(--accent-cyan)' }}>COP</span>
-          </span>
-        </div>
       </div>
 
       {/* Grid de Tarjetas de Estadísticas Rediseñadas */}
@@ -898,8 +857,8 @@ const Dashboard = () => {
         />
         {user?.role === 'Admin' && (
           <StatCard 
-            title="Facturación Histórica" 
-            value={`$${stats.estimatedRevenue.toLocaleString()}`} 
+            title="Facturado este mes" 
+            value={formatMoney(stats.estimatedRevenue)} 
             icon={<DollarSign size={26} color="white" />} 
             color="var(--warning)" 
             gradient="linear-gradient(135deg, rgba(245, 158, 11, 0.45) 0%, rgba(245, 158, 11, 0.05) 100%)"
@@ -934,7 +893,7 @@ const Dashboard = () => {
             </div>
           </Link>
           <Link to="/catalog" className="glass-panel quick-action-card" style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '16px', textDecoration: 'none', color: 'inherit', border: '1px solid rgba(255,255,255,0.05)' }}>
-            <Users color="var(--warning)" size={20} />
+            <Package color="var(--warning)" size={20} />
             <div>
               <strong style={{ fontSize: '0.9rem', display: 'block' }}>Repuestos / Catálogo</strong>
               <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Ver stock disponible</span>
@@ -970,7 +929,7 @@ const Dashboard = () => {
               {stats.upcomingAppointments.map(appt => (
                 <tr key={appt.id}>
                   <td style={{ fontWeight: 500 }}>
-                    {new Date(appt.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    {formatDateTime(appt.date)}
                   </td>
                   <td>
                     <div style={{ fontWeight: 'bold' }}>{appt.clientNameStr || appt.Client?.name || 'Cliente sin nombre'}</div>
@@ -979,15 +938,7 @@ const Dashboard = () => {
                   <td>{appt.notes || 'Revisión técnica general'}</td>
                   <td style={{ color: 'var(--accent-blue)', fontWeight: 500 }}>{appt.User?.name || 'Sin asignar'}</td>
                   <td>
-                    <span style={{ 
-                      padding: '4px 8px', borderRadius: '4px', fontSize: '0.75rem', fontWeight: 'bold',
-                      background: appt.status === 'Solicitado' ? 'rgba(239, 68, 68, 0.15)' : 
-                                 appt.status === 'Confirmado' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(59, 130, 246, 0.15)',
-                      color: appt.status === 'Solicitado' ? 'var(--danger)' : 
-                             appt.status === 'Confirmado' ? 'var(--success)' : 'var(--accent-blue)' 
-                    }}>
-                      {appt.status}
-                    </span>
+                    <StatusBadge status={appt.status} />
                   </td>
                   <td style={{ textAlign: 'right' }}>
                     <button 

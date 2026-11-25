@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import api, { getErrorMessage, API_HOST } from '../api/axios';
 import { Camera, FilePlus2, CheckCircle2, Download, Trash2, Eye, Activity, Clock, CalendarDays, ChevronDown, ChevronUp, Plus } from 'lucide-react';
 import { generateQuotePDF } from '../utils/pdfGenerator';
+import { notifySuccess, notifyError } from '../utils/notify';
+import StatusBadge from '../components/StatusBadge';
 
 const WorkOrders = () => {
   const [works, setWorks] = useState([]);
@@ -59,9 +61,9 @@ const WorkOrders = () => {
       });
       setSelectedWork({ ...selectedWork, ...data });
       fetchWorks();
-      alert('Orden de trabajo actualizada con éxito.');
+      notifySuccess('Orden de trabajo actualizada con éxito.');
     } catch (err) {
-      alert(getErrorMessage(err, 'Error al actualizar la orden de trabajo.'));
+      notifyError(getErrorMessage(err, 'Error al actualizar la orden de trabajo.'));
     }
   };
 
@@ -173,7 +175,7 @@ const WorkOrders = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!appointmentId) return alert('Por favor, selecciona un turno.');
+    if (!appointmentId) return notifyError('Selecciona un turno.');
 
     try {
       // 1. Crear la orden de trabajo
@@ -207,7 +209,7 @@ const WorkOrders = () => {
         });
       }
 
-      alert('Orden de trabajo guardada con éxito.');
+      notifySuccess('Orden de trabajo guardada con éxito.');
       setShowModal(false);
 
       // Limpiar Formulario
@@ -226,7 +228,7 @@ const WorkOrders = () => {
       fetchAppointments();
     } catch (err) {
       console.error(err);
-      alert(getErrorMessage(err, 'Error guardando la orden de trabajo.'));
+      notifyError(getErrorMessage(err, 'Error guardando la orden de trabajo.'));
     }
   };
 
@@ -597,30 +599,7 @@ const WorkOrders = () => {
                   <td data-label="Evidencias">{w.RepairPhotos?.length || 0} Fotos</td>
                   <td data-label="Costo" style={{ color: 'var(--success)', fontWeight: 'bold' }}>${parseFloat(w.totalCost).toLocaleString()}</td>
                   <td data-label="Estado">
-                    <span style={{
-                      padding: '4px 10px', 
-                      borderRadius: '20px', 
-                      fontSize: '0.8rem',
-                      fontWeight: '500',
-                      border: '1px solid',
-                      background: w.status === 'Finalizado' 
-                        ? 'rgba(16, 185, 129, 0.15)' 
-                        : w.status === 'Esperando Repuestos' 
-                          ? 'rgba(245, 158, 11, 0.15)' 
-                          : 'rgba(59, 130, 246, 0.15)',
-                      color: w.status === 'Finalizado' 
-                        ? 'var(--success)' 
-                        : w.status === 'Esperando Repuestos' 
-                          ? 'var(--warning)' 
-                          : 'var(--accent-blue)',
-                      borderColor: w.status === 'Finalizado' 
-                        ? 'rgba(16, 185, 129, 0.3)' 
-                        : w.status === 'Esperando Repuestos' 
-                          ? 'rgba(245, 158, 11, 0.3)' 
-                          : 'rgba(59, 130, 246, 0.3)'
-                    }}>
-                      {w.status}
-                    </span>
+                    <StatusBadge status={w.status} />
                   </td>
                   <td data-label="Acciones">
                     <div style={{ display: 'flex', gap: '8px' }}>

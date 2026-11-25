@@ -2,7 +2,10 @@ import React, { useState } from 'react';
 import { Calendar as CalendarIcon, User, MapPin, Phone, MessageSquare, Send } from 'lucide-react';
 import api, { getErrorMessage } from '../api/axios';
 import { Link } from 'react-router-dom';
-import { ThemeToggle } from '../App';
+import ThemeToggle from '../components/ThemeToggle';
+import BrandMark from '../components/BrandMark';
+import { toLocalDateInput } from '../utils/format';
+import { notifySuccess, notifyError } from '../utils/notify';
 
 const BookAppointment = () => {
   const [selectedDay, setSelectedDay] = useState('');
@@ -30,18 +33,22 @@ const BookAppointment = () => {
     for(let i=0; i<14; i++) {
       const d = new Date();
       d.setDate(d.getDate() + i);
-      const dateStr = d.toISOString().split('T')[0];
-      const display = d.toLocaleDateString('es-ES', { weekday: 'long', month: 'short', day: 'numeric' });
+      if (d.getDay() === 0) continue; // domingos sin atención
+      const dateStr = toLocalDateInput(d);
+      const display = d.toLocaleDateString('es-AR', { weekday: 'long', month: 'short', day: 'numeric' });
       days.push({ value: dateStr, label: display });
     }
     return days;
   };
   const daysOptions = getNextDays();
-  const timesOptions = ['09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00', '18:00'];
+  // Si el día elegido es hoy, no se ofrecen horarios que ya pasaron
+  const allTimes = ['09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00', '18:00'];
+  const isToday = selectedDay === toLocalDateInput();
+  const timesOptions = allTimes.filter(t => !isToday || Number(t.slice(0, 2)) > new Date().getHours());
 
   const handleBook = async (e) => {
     e.preventDefault();
-    if(!selectedDay || !selectedTime) return alert('Selecciona día y hora');
+    if(!selectedDay || !selectedTime) return notifyError('Selecciona día y hora');
     const finalDate = new Date(`${selectedDay}T${selectedTime}`).toISOString();
 
     const finalNotes = additionalNotes 
@@ -61,11 +68,11 @@ const BookAppointment = () => {
         equipmentModel,
         equipmentFrigocalories
       });
-      alert('¡Turno reservado con éxito! Recibirás confirmación pronto.');
+      notifySuccess('¡Turno reservado con éxito! Recibirás confirmación pronto.');
       setSelectedDay(''); setSelectedTime(''); setClientName(''); setClientPhone(''); setClientAddress(''); 
       setSelectedSymptom(''); setAdditionalNotes(''); setEquipmentBrand(''); setEquipmentModel(''); setEquipmentFrigocalories(''); setLatitude(null); setLongitude(null); setLocationStatus('');
     } catch (e) {
-      alert(getErrorMessage(e, 'Error al reservar turno'));
+      notifyError(getErrorMessage(e, 'Error al reservar turno'));
     }
   };
 
@@ -73,18 +80,21 @@ const BookAppointment = () => {
     e.preventDefault();
     try {
       await api.post('/queries', { name: contactName, message: contactMsg });
-      alert('¡Mensaje enviado al taller!');
+      notifySuccess('¡Mensaje enviado al taller!');
       setContactName(''); setContactMsg('');
     } catch (e) {
-      alert(getErrorMessage(e, 'Error enviando consulta'));
+      notifyError(getErrorMessage(e, 'Error enviando consulta'));
     }
   };
 
   return (
     <div style={{ padding: '0', display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-      <ThemeToggle style={{ position: 'fixed', top: '20px', right: '25px', zIndex: 9999 }} />
-      <nav style={{ display: 'flex', justifyContent: 'space-between', padding: '20px 40px', alignItems: 'center', borderBottom: '1px solid var(--panel-border)' }}>
-        <Link to="/" style={{ color: 'var(--accent-cyan)', textDecoration: 'none', fontWeight: 700, fontSize: '1.2rem' }}>← REFRICOP HOME</Link>
+      <nav className="landing-nav">
+        <Link to="/" style={{ color: 'inherit' }} title="Volver al inicio"><BrandMark size={18} /></Link>
+        <div className="landing-nav-actions">
+          <ThemeToggle />
+          <Link to="/" className="btn-secondary">← Inicio</Link>
+        </div>
       </nav>
 
       <div style={{ padding: '40px 20px', maxWidth: '800px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '40px' }}>

@@ -2,12 +2,24 @@ import React, { useState, useEffect, useContext } from 'react';
 import { useLocation } from 'react-router-dom';
 import api, { getErrorMessage } from '../api/axios.js';
 import { AuthContext } from '../context/AuthContext';
+import { toLocalDateInput, formatDateTimeLong } from '../utils/format';
+import StatusBadge from '../components/StatusBadge';
 import { Calendar, CheckCircle, Edit, CalendarPlus, MapPin, UserCheck, Trash2 } from 'lucide-react';
+import { notifySuccess, notifyError } from '../utils/notify';
+import { confirmDialog } from '../utils/confirm';
+
+const VIEW_FILTERS = [
+  { id: 'activos', label: 'Activos', match: a => ['Solicitado', 'Confirmado', 'En Curso'].includes(a.status) },
+  { id: 'completados', label: 'Completados', match: a => a.status === 'Completado' },
+  { id: 'cancelados', label: 'Cancelados', match: a => a.status === 'Cancelado' },
+  { id: 'todos', label: 'Todos', match: () => true }
+];
 
 const AppointmentsList = () => {
   const { user } = useContext(AuthContext);
   const isAdmin = user?.role === 'Admin';
   const [appointments, setAppointments] = useState([]);
+  const [viewFilter, setViewFilter] = useState('activos');
   const [showModal, setShowModal] = useState(false);
   
   const [selectedDay, setSelectedDay] = useState('');
@@ -92,7 +104,7 @@ const AppointmentsList = () => {
       setEditingAppointment(null);
       fetchAppointments();
     } catch (err) {
-      alert(getErrorMessage(err, 'Error al actualizar el turno'));
+      notifyError(getErrorMessage(err, 'Error al actualizar el turno'));
     }
   };
 
@@ -102,8 +114,8 @@ const AppointmentsList = () => {
     for(let i=0; i<14; i++) {
       const d = new Date();
       d.setDate(d.getDate() + i);
-      const dateStr = d.toISOString().split('T')[0];
-      const display = d.toLocaleDateString('es-ES', { weekday: 'long', month: 'short', day: 'numeric' });
+      const dateStr = toLocalDateInput(d);
+      const display = d.toLocaleDateString('es-AR', { weekday: 'long', month: 'short', day: 'numeric' });
       days.push({ value: dateStr, label: display });
     }
     return days;
@@ -152,18 +164,18 @@ const AppointmentsList = () => {
       await api.put(`/appointments/${id}`, { status: 'Confirmado' });
       fetchAppointments();
     } catch (e) {
-      alert(getErrorMessage(e, 'Error confirmando el turno'));
+      notifyError(getErrorMessage(e, 'Error confirmando el turno'));
     }
   };
 
   const handleDeleteAppointment = async (id) => {
-    if (window.confirm('¿Estás seguro de que deseas eliminar este turno permanentemente? Se borrarán también las órdenes de trabajo asociadas.')) {
+    if (await confirmDialog({ title: 'Eliminar turno', message: 'Se borrará el turno junto con su orden de trabajo, fotos y reseña. Esta acción no se puede deshacer.', confirmText: 'Eliminar', danger: true })) {
       try {
         await api.delete(`/appointments/${id}`);
-        alert('Turno eliminado correctamente.');
+        notifySuccess('Turno eliminado correctamente.');
         setAppointments(prev => prev.filter(a => a.id !== id));
       } catch (err) {
-        alert(getErrorMessage(err, 'Error al eliminar el turno.'));
+        notifyError(getErrorMessage(err, 'Error al eliminar el turno.'));
       }
     }
   };
@@ -195,7 +207,7 @@ const AppointmentsList = () => {
 
   const handleBookInternal = async (e) => {
     e.preventDefault();
-    if(!selectedDay || !selectedTime) return alert('Selecciona día y hora');
+    if(!selectedDay || !selectedTime) return notifyError('Selecciona día y hora');
     
     const finalDate = new Date(`${selectedDay}T${selectedTime}`).toISOString();
     const finalNotes = additionalNotes 
@@ -227,20 +239,26 @@ const AppointmentsList = () => {
       setSelectedTime('');
       fetchAppointments();
     } catch (e) {
-      alert(getErrorMessage(e, 'Error al agendar el turno'));
+      notifyError(getErrorMessage(e, 'Error al agendar el turno'));
     }
   };
 
+  const activeFilter = VIEW_FILTERS.find(f => f.id === viewFilter);
+  const visibleAppointments = appointments
+    .filter(activeFilter.match)
+    // Activos: el más próximo primero. Historial: el más reciente primero.
+    .sort((x, y) => (viewFilter === 'activos' ? 1 : -1) * (new Date(x.date) - new Date(y.date)));
+
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+      <div className="page-header">
         <div>
-          <h1 style={{ marginBottom: '8px' }}>Gestión de Turnos</h1>
-          <p style={{ color: 'var(--text-secondary)' }}>Agenda de visitas a domicilio.</p>
+          <h1>Turnos</h1>
+          <p>Agenda de visitas a domicilio.</p>
         </div>
         <button className="btn-primary" onClick={() => setShowModal(true)} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <CalendarPlus size={18} />
-          Agendar Manual
+          Agendar turno
         </button>
       </div>
 
@@ -381,6 +399,21 @@ const AppointmentsList = () => {
       )}
 
       <div className="glass-panel animate-fade-in">
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }} role="tablist" aria-label="Filtrar turnos">
+          {VIEW_FILTERS.map(f => (
+            <button
+              key={f.id}
+              type="button"
+              role="tab"
+              aria-selected={viewFilter === f.id}
+              className={`${viewFilter === f.id ? 'btn-primary' : 'btn-secondary'} allow-busy`}
+              style={{ padding: '8px 14px', fontSize: '0.85rem' }}
+              onClick={() => setViewFilter(f.id)}
+            >
+              {f.label} ({appointments.filter(f.match).length})
+            </button>
+          ))}
+        </div>
         <div className="table-container">
           <table>
             <thead>
@@ -396,9 +429,9 @@ const AppointmentsList = () => {
               </tr>
             </thead>
             <tbody>
-              {appointments.map(a => (
+              {visibleAppointments.map(a => (
                 <tr key={a.id}>
-                  <td data-label="Fecha/Hora" style={{ fontWeight: 500 }}>{new Date(a.date).toLocaleString()}</td>
+                  <td data-label="Fecha/Hora" style={{ fontWeight: 500 }}>{formatDateTimeLong(a.date)}</td>
                   <td data-label="Cliente">{a.clientNameStr || a.Client?.name}</td>
                   <td data-label="Contacto">{a.clientPhoneStr || a.Client?.phone}</td>
                   <td data-label="Dirección">
@@ -433,15 +466,7 @@ const AppointmentsList = () => {
                     {a.User?.name || <span style={{ color: 'var(--text-secondary)' }}>Sin asignar</span>}
                   </td>
                   <td data-label="Estado">
-                    <span style={{ 
-                      padding: '4px 8px', borderRadius: '4px', fontSize: '0.8rem',
-                      background: a.status === 'Solicitado' ? 'rgba(239, 68, 68, 0.2)' : 
-                                 a.status === 'Confirmado' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(59, 130, 246, 0.2)',
-                      color: a.status === 'Solicitado' ? 'var(--danger)' : 
-                             a.status === 'Confirmado' ? 'var(--success)' : 'var(--accent-blue)'
-                    }}>
-                      {a.status}
-                    </span>
+                    <StatusBadge status={a.status} />
                   </td>
                   <td data-label="Acciones">
                     <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
@@ -462,8 +487,8 @@ const AppointmentsList = () => {
                   </td>
                 </tr>
               ))}
-              {appointments.length === 0 && (
-                <tr><td colSpan="8" style={{ textAlign: 'center', padding: '32px' }}>No hay turnos registrados.</td></tr>
+              {visibleAppointments.length === 0 && (
+                <tr><td colSpan="8" style={{ textAlign: 'center', padding: '32px', color: 'var(--text-secondary)' }}>No hay turnos en esta vista.</td></tr>
               )}
             </tbody>
           </table>

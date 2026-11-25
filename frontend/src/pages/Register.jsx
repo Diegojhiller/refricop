@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api, { getErrorMessage } from '../api/axios';
 import { UserPlus, User, Mail, Lock, Phone, MapPin } from 'lucide-react';
-import { ThemeToggle } from '../App';
+import ThemeToggle from '../components/ThemeToggle';
+import { notifySuccess, notifyError } from '../utils/notify';
 
 const Register = () => {
   const [name, setName] = useState('');
@@ -18,10 +19,10 @@ const Register = () => {
       // Registramos al usuario como Cliente con sus datos de contacto
       // El rol lo decide el servidor (siempre Cliente)
       await api.post('/auth/register', { name, email, password, phone, address });
-      alert('Registro completado. Ahora puedes iniciar sesión.');
+      notifySuccess('Registro completado. Ahora puedes iniciar sesión.');
       navigate('/login');
     } catch (error) {
-      alert(getErrorMessage(error, 'No se pudo completar el registro.'));
+      notifyError(getErrorMessage(error, 'No se pudo completar el registro.'));
     }
   };
 
@@ -38,7 +39,7 @@ const Register = () => {
         <div style={{ marginBottom: '20px' }}>
           <UserPlus size={48} color="var(--accent-blue)" />
           <h2 style={{ marginTop: '10px', fontSize: '1.6rem' }}>Crear tu Cuenta</h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Únete a la red Refricop como Cliente</p>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Seguí tus turnos y reparaciones desde un solo lugar</p>
         </div>
 
         <form onSubmit={handleRegister}>
@@ -122,7 +123,7 @@ const Register = () => {
           </div>
 
           <button type="submit" className="btn-primary" style={{ width: '100%', marginTop: '5px' }}>
-            Registrarme y Solicitar Turno
+            Crear cuenta
           </button>
         </form>
       </div>

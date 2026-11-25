@@ -1,45 +1,38 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Calendar, PackagePlus, Menu } from 'lucide-react';
+import { LayoutDashboard, Calendar, PackagePlus, Package, Menu } from 'lucide-react';
+import { AuthContext } from '../context/AuthContext';
 
 const MobileBottomNav = ({ onMenuClick }) => {
-  const navStyle = ({ isActive }) => ({
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    padding: '8px 0',
-    color: isActive ? 'var(--accent-cyan)' : 'var(--text-secondary)',
-    textDecoration: 'none',
-    fontSize: '0.75rem',
-    gap: '4px',
-    transition: 'color 0.2s ease',
-  });
+  const { user } = useContext(AuthContext);
+  const isClient = user?.role === 'Client';
+
+  const navClass = ({ isActive }) => `bottom-nav-item${isActive ? ' active' : ''}`;
 
   return (
-    <nav className="mobile-bottom-nav">
-      <NavLink to="/dashboard" style={navStyle}>
+    <nav className="mobile-bottom-nav" aria-label="Navegación principal">
+      <NavLink to="/dashboard" className={navClass}>
         <LayoutDashboard size={22} />
-        Inicio
+        {isClient ? 'Mis turnos' : 'Inicio'}
       </NavLink>
-      <NavLink to="/appointments" style={navStyle}>
-        <Calendar size={22} />
-        Turnos
-      </NavLink>
-      <NavLink to="/works" style={navStyle}>
-        <PackagePlus size={22} />
-        Órdenes
-      </NavLink>
-      <button 
-        onClick={onMenuClick} 
-        style={{ 
-          background: 'none', border: 'none', 
-          display: 'flex', flexDirection: 'column', 
-          alignItems: 'center', justifyContent: 'center', flex: 1, 
-          color: 'var(--text-secondary)', cursor: 'pointer', gap: '4px', fontSize: '0.75rem' 
-        }}
-      >
+      {isClient ? (
+        <NavLink to="/catalog" className={navClass}>
+          <Package size={22} />
+          Precios
+        </NavLink>
+      ) : (
+        <>
+          <NavLink to="/appointments" className={navClass}>
+            <Calendar size={22} />
+            Turnos
+          </NavLink>
+          <NavLink to="/works" className={navClass}>
+            <PackagePlus size={22} />
+            Órdenes
+          </NavLink>
+        </>
+      )}
+      <button type="button" onClick={onMenuClick} className="bottom-nav-item allow-busy">
         <Menu size={22} />
         Más
       </button>

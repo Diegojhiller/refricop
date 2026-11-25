@@ -211,6 +211,8 @@ a:hover {
 .app-container {
   display: flex;
   height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .main-content {
@@ -445,13 +447,6 @@ tr:hover td {
     overflow-x: hidden !important;
   }
 
-  .top-header {
-    padding: 0 1rem !important;
-  }
-
-  footer {
-    padding: 20px 1rem !important;
-  }
 
   /* Force grids to wrap on mobile to fit the viewport width */
   div[style*="grid-template-columns"],

@@ -451,7 +451,10 @@ export const getDashboardStats = async (req, res) => {
       status: { [Op.in]: ['Solicitado', 'Confirmado', 'En Curso'] },
       date: { [Op.gte]: todayStart }
     },
-    include: [{ model: Client, attributes: ['name'] }],
+    include: [
+      { model: Client, attributes: ['name', 'phone'] },
+      { model: User, attributes: ['id', 'name'] }
+    ],
     order: [['date', 'ASC']],
     limit: 5
   });

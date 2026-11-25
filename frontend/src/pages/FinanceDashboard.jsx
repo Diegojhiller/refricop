@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import api, { getErrorMessage } from '../api/axios.js';
 import { DollarSign, TrendingUp, Briefcase, Target, Edit3, Plus, Trash2 } from 'lucide-react';
+import { notifyError } from '../utils/notify';
+import { confirmDialog } from '../utils/confirm';
 
 const FinanceDashboard = () => {
   const [finances, setFinances] = useState({ totalHistorico: 0, totalMensual: 0, trabajosFinalizados: 0, completedWorks: [], manualTransactions: [] });
@@ -75,7 +77,7 @@ const FinanceDashboard = () => {
       });
       fetchFinances();
     } catch (error) {
-      alert(getErrorMessage(error, 'Error al guardar movimiento de caja'));
+      notifyError(getErrorMessage(error, 'Error al guardar movimiento de caja'));
     }
   };
 
@@ -105,12 +107,12 @@ const FinanceDashboard = () => {
 
   // Eliminar Transacción Manual
   const handleDeleteTx = async (id) => {
-    if (window.confirm('¿Seguro que deseas eliminar este movimiento de caja?')) {
+    if (await confirmDialog({ title: 'Eliminar movimiento', message: '¿Seguro que deseas eliminar este movimiento de caja?', confirmText: 'Eliminar', danger: true })) {
       try {
         await api.delete(`/finances/transactions/${id}`);
         fetchFinances();
       } catch (error) {
-        alert(getErrorMessage(error, 'Error al eliminar movimiento de caja'));
+        notifyError(getErrorMessage(error, 'Error al eliminar movimiento de caja'));
       }
     }
   };

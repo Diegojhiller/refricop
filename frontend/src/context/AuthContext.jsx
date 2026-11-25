@@ -1,20 +1,34 @@
-import React, { createContext, useState, useEffect } from 'react';
-import api from '../api/axios';
+import React, { createContext, useState } from 'react';
 
 export const AuthContext = createContext();
 
-export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+// Lee el vencimiento del JWT (sin verificar la firma; eso lo hace el servidor)
+const isTokenExpired = (token) => {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return !payload.exp || payload.exp * 1000 <= Date.now();
+  } catch {
+    return true;
+  }
+};
 
-  useEffect(() => {
-    const token = localStorage.getItem('ref_token');
-    const storedUser = localStorage.getItem('ref_user');
-    if (token && storedUser) {
-      setUser(JSON.parse(storedUser));
-    }
-    setLoading(false);
-  }, []);
+const loadStoredUser = () => {
+  const token = localStorage.getItem('ref_token');
+  const storedUser = localStorage.getItem('ref_user');
+  if (!token || !storedUser || isTokenExpired(token)) {
+    localStorage.removeItem('ref_token');
+    localStorage.removeItem('ref_user');
+    return null;
+  }
+  try {
+    return JSON.parse(storedUser);
+  } catch {
+    return null;
+  }
+};
+
+export const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(loadStoredUser);
 
   const loginContext = (userData, token) => {
     localStorage.setItem('ref_token', token);
@@ -29,7 +43,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loginContext, logoutContext, loading }}>
+    <AuthContext.Provider value={{ user, loginContext, logoutContext, loading: false }}>
       {children}
     </AuthContext.Provider>
   );

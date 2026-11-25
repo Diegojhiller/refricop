@@ -2,6 +2,10 @@ import React, { useState, useEffect, useContext } from 'react';
 import api, { getErrorMessage } from '../api/axios';
 import { AuthContext } from '../context/AuthContext';
 import { UserPlus, Search, Clock, Trash2 } from 'lucide-react';
+import { notifySuccess, notifyError } from '../utils/notify';
+import { confirmDialog } from '../utils/confirm';
+import StatusBadge from '../components/StatusBadge';
+import { formatDateTimeLong } from '../utils/format';
 
 const ClientsBoard = () => {
   const { user } = useContext(AuthContext);
@@ -26,17 +30,17 @@ const ClientsBoard = () => {
   };
 
   const handleDeleteAppointment = async (apptId) => {
-    if (window.confirm('¿Estás seguro de que deseas eliminar este turno permanentemente? Se borrarán también las órdenes de trabajo asociadas.')) {
+    if (await confirmDialog({ title: 'Eliminar turno', message: 'Se borrará el turno junto con su orden de trabajo, fotos y reseña. Esta acción no se puede deshacer.', confirmText: 'Eliminar', danger: true })) {
       try {
         await api.delete(`/appointments/${apptId}`);
-        alert('Turno eliminado correctamente.');
+        notifySuccess('Turno eliminado correctamente.');
         // Refrescar clientes y actualizar el seleccionado para refrescar la vista en el modal
         const { data } = await api.get('/clients');
         setClients(data);
         const updatedClient = data.find(c => c.id === selectedClient.id);
         setSelectedClient(updatedClient || null);
       } catch (err) {
-        alert(getErrorMessage(err, 'Error al eliminar el turno.'));
+        notifyError(getErrorMessage(err, 'Error al eliminar el turno.'));
       }
     }
   };
@@ -54,7 +58,7 @@ const ClientsBoard = () => {
       setNewClient({ name: '', phone: '', address: '', email: '' });
       fetchClients();
     } catch (e) {
-      alert(getErrorMessage(e, 'Error creando cliente'));
+      notifyError(getErrorMessage(e, 'Error creando cliente'));
     }
   };
 
@@ -214,16 +218,10 @@ const ClientsBoard = () => {
                       <div className="glass-panel" style={{ padding: '12px', background: 'rgba(255,255,255,0.02)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap', gap: '8px' }}>
                           <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--accent-cyan)' }}>
-                            {new Date(appt.date).toLocaleDateString()} {new Date(appt.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {formatDateTimeLong(appt.date)}
                           </span>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span style={{
-                              fontSize: '0.7rem', padding: '2px 6px', borderRadius: '4px',
-                              background: appt.status === 'Confirmado' ? 'rgba(16,185,129,0.15)' : 'rgba(59,130,246,0.15)',
-                              color: appt.status === 'Confirmado' ? 'var(--success)' : 'var(--accent-blue)'
-                            }}>
-                              {appt.status}
-                            </span>
+                            <StatusBadge status={appt.status} />
                             {isAdmin && (
                               <button
                                 onClick={() => handleDeleteAppointment(appt.id)}
@@ -249,13 +247,7 @@ const ClientsBoard = () => {
                             <p style={{ margin: '4px 0 0 0', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                               <strong>Diagnóstico:</strong> {appt.RepairWork.diagnosis || 'Ninguno'}
                             </p>
-                            <span style={{
-                              display: 'inline-block', marginTop: '6px', fontSize: '0.65rem', padding: '1px 5px', borderRadius: '3px',
-                              background: appt.RepairWork.status === 'Finalizado' ? 'rgba(16,185,129,0.15)' : 'rgba(234,179,8,0.15)',
-                              color: appt.RepairWork.status === 'Finalizado' ? 'var(--success)' : 'var(--warning)'
-                            }}>
-                              Orden: {appt.RepairWork.status}
-                            </span>
+                            <div style={{ marginTop: '6px' }}><StatusBadge status={appt.RepairWork.status} prefix="Orden: " /></div>
                           </div>
                         ) : (
                           <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', display: 'block', fontStyle: 'italic', marginTop: '4px' }}>
