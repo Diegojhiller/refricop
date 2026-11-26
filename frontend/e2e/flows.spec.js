@@ -25,7 +25,7 @@ test('el técnico cierra una visita en curso con repuestos', async ({ page }) =>
   await expect(page.locator('.item-list')).toContainText('Visita técnica / diagnóstico (x1)');
   await page.getByRole('button', { name: 'Finalizar y Guardar Reporte' }).click();
 
-  await expect(toast(page)).toContainText('Servicio cerrado');
+  await expect(toast(page, 'Servicio cerrado')).toBeVisible();
   await expect(page.getByText('Próximas visitas (1)')).toBeVisible();
   await page.getByRole('button', { name: /Ver historial/ }).click();
   await expect(page.locator('.appt-card').filter({ hasText: 'Completado' })).toHaveCount(1);
@@ -41,13 +41,13 @@ test('el cliente pide una visita y la cancela', async ({ page }) => {
   await page.locator('input[type=datetime-local]').fill(local);
   await page.locator('.modal-card select').selectOption('Lavarropas no centrifuga');
   await page.getByRole('button', { name: 'Solicitar Turno' }).click();
-  await expect(toast(page)).toContainText('Turno solicitado');
+  await expect(toast(page, 'Turno solicitado')).toBeVisible();
 
   const card = page.locator('.appt-card').filter({ hasText: 'Lavarropas no centrifuga' });
   await expect(card).toContainText('Solicitado');
   await card.getByRole('button', { name: 'Cancelar Solicitud' }).click();
   await page.getByRole('button', { name: 'Sí, cancelar' }).click();
-  await expect(toast(page)).toContainText('Turno cancelado');
+  await expect(toast(page, 'Turno cancelado')).toBeVisible();
   await expect(card).toHaveCount(0);
 });
 
@@ -57,7 +57,7 @@ test('el cliente califica el servicio completado', async ({ page }) => {
   await page.getByRole('button', { name: /Calificar Servicio/ }).click();
   await page.getByRole('radio', { name: '4 estrellas' }).click();
   await page.getByRole('button', { name: 'Enviar Calificación' }).click();
-  await expect(toast(page)).toContainText('Muchas gracias');
+  await expect(toast(page, 'Muchas gracias')).toBeVisible();
   await expect(page.getByText('Ya calificaste este servicio')).toBeVisible();
 });
 
@@ -72,7 +72,7 @@ test('el admin ve el panel y edita precio y stock del catálogo', async ({ page 
   await page.getByLabel('Precio ($)').fill('13500');
   await page.getByLabel('Stock (unidades)').fill('9');
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
-  await expect(toast(page)).toContainText('Ítem actualizado');
+  await expect(toast(page, 'Ítem actualizado')).toBeVisible();
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await expect(card).toContainText('$13.500');
   await expect(card).toContainText('Stock: 9 u.');
@@ -149,7 +149,7 @@ test('olvidé mi contraseña: el admin genera una temporal y el cliente la cambi
   await page.getByLabel('Contraseña nueva', { exact: true }).fill('AnaNueva2026');
   await page.getByLabel('Repetir contraseña nueva').fill('AnaNueva2026');
   await page.getByRole('button', { name: 'Guardar contraseña' }).click();
-  await expect(toast(page)).toContainText('Contraseña actualizada');
+  await expect(toast(page, 'Contraseña actualizada')).toBeVisible();
 
   // La sesión sigue activa con el token nuevo
   await page.reload();

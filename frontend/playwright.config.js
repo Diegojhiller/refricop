@@ -16,6 +16,9 @@ const testDbEnv = {
   DB_PASS: process.env.TEST_DB_PASS || '',
   MYSQL_ADDON_URI: '',
   CLOUDINARY_URL: '',
+  // Explícitas para que un backend/.env local no cambie el comportamiento de los tests
+  CORS_ORIGINS: `http://127.0.0.1:${WEB_PORT}`,
+  TZ: process.env.TZ || 'America/Argentina/Cordoba',
   UPLOAD_DIR: path.join(os.tmpdir(), 'refricop-e2e-uploads'),
   E2E_PORT: String(API_PORT)
 };
@@ -25,7 +28,8 @@ export default defineConfig({
   // Los tests comparten la misma base de datos
   workers: 1,
   fullyParallel: false,
-  retries: process.env.CI ? 1 : 0,
+  // Sin reintentos: los tests van en serie sobre la misma base y un reintento la encuentra modificada
+  retries: 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: {
     baseURL: `http://127.0.0.1:${WEB_PORT}`,

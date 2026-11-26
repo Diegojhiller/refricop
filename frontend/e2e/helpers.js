@@ -22,4 +22,6 @@ export const horizontalOverflow = (page) => page.evaluate(() => {
     .map(el => `${el.tagName}.${el.className}`.slice(0, 60));
 });
 
-export const toast = (page) => page.locator('.Toastify__toast').last();
+// Notificación que contiene `text`. Se busca por texto, no por posición: puede haber varias
+// abiertas a la vez y la más nueva aparece arriba (newestOnTop).
+export const toast = (page, text) => page.locator('.Toastify__toast', { hasText: text }).first();
