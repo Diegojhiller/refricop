@@ -7,7 +7,9 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "create-user": "node src/scripts/createUser.js",
-    "link-clients": "node src/scripts/linkClients.js"
+    "link-clients": "node src/scripts/linkClients.js",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "keywords": [],
   "author": "",
@@ -15,6 +17,7 @@
   "description": "",
   "dependencies": {
     "bcrypt": "^6.0.0",
+    "cloudinary": "^2.11.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.1",
     "express": "^5.2.1",
@@ -26,5 +29,10 @@
     "sequelize": "^6.37.8",
     "socket.io": "^4.8.3",
     "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4",
+    "supertest": "^7.3.2",
+    "vitest": "^3.2.7"
   }
 }

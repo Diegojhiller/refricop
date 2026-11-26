@@ -482,22 +482,6 @@ body[data-busy]::before {
   color: #fff !important;
 }
 
-/* --- Agenda / secciones colapsables --- */
-.section-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  background: transparent;
-  border: none;
-  color: var(--text-primary);
-  cursor: pointer;
-  font-family: 'Outfit', sans-serif;
-  font-size: 1.05rem;
-  font-weight: 600;
-  padding: 4px 0;
-}
-
 /* --- Tema claro --- */
 :root.light-theme .glass-panel {
   box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);

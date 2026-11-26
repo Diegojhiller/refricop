@@ -156,7 +156,7 @@ const BookAppointment = () => {
                       setLongitude(position.coords.longitude);
                       setLocationStatus('📍 Ubicación capturada con éxito.');
                     },
-                    (error) => {
+                    () => {
                       setLocationStatus('❌ Error al obtener ubicación. Revisa los permisos.');
                     }
                   );

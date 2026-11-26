@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useContext } from 'react';
 import api, { getErrorMessage } from '../api/axios';
-import { AuthContext } from '../context/AuthContext';
+import { AuthContext } from '../context/authContextValue';
 import { UserPlus, Search, Clock, Trash2, Pencil } from 'lucide-react';
 import { notifySuccess, notifyError } from '../utils/notify';
 import { confirmDialog } from '../utils/confirm';
@@ -17,10 +17,6 @@ const ClientsBoard = () => {
   const [selectedClient, setSelectedClient] = useState(null);
   const [editForm, setEditForm] = useState(null);
 
-  useEffect(() => {
-    fetchClients();
-  }, []);
-
   const fetchClients = async () => {
     try {
       const { data } = await api.get('/clients');
@@ -31,6 +27,12 @@ const ClientsBoard = () => {
       return [];
     }
   };
+
+  useEffect(() => {
+    api.get('/clients')
+      .then(({ data }) => setClients(data))
+      .catch(e => notifyError(getErrorMessage(e, 'No se pudieron cargar los clientes')));
+  }, []);
 
   const openClient = (c) => {
     setSelectedClient(c);
@@ -290,7 +292,7 @@ const ClientsBoard = () => {
 
               {selectedClient.Appointments && selectedClient.Appointments.length > 0 ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', position: 'relative', paddingLeft: '20px', borderLeft: '2px solid rgba(255,255,255,0.08)' }}>
-                  {selectedClient.Appointments.map((appt, index) => (
+                  {selectedClient.Appointments.map((appt) => (
                     <div key={appt.id} style={{ position: 'relative' }}>
                       {/* Punto de la línea de tiempo */}
                       <div style={{

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api, { getErrorMessage } from '../api/axios.js';
-import { DollarSign, TrendingUp, Briefcase, Target, Edit3, Plus, Trash2 } from 'lucide-react';
+import { DollarSign, TrendingUp, Target, Edit3, Plus, Trash2 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../utils/notify';
 import { toLocalDateInput, formatMoney, formatDate } from '../utils/format';
 import { confirmDialog } from '../utils/confirm';

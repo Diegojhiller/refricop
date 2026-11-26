@@ -39,3 +39,8 @@ Thumbs.db
 
 # Fotos subidas por usuarios
 uploads/
+
+# Resultados de tests
+test-results/
+playwright-report/
+coverage/

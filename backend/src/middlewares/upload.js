@@ -1,11 +1,5 @@
 import multer from 'multer';
-import path from 'path';
-import fs from 'fs';
-import crypto from 'crypto';
 import { httpError } from '../utils/httpError.js';
-
-export const UPLOAD_DIR = path.resolve('uploads');
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const ALLOWED_TYPES = {
   'image/jpeg': '.jpg',
@@ -15,24 +9,17 @@ const ALLOWED_TYPES = {
   'image/heif': '.heif'
 };
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, UPLOAD_DIR),
-  // Nombre aleatorio: no se usa el nombre ni la extensión que manda el cliente
-  filename: (req, file, cb) => cb(null, `${Date.now()}-${crypto.randomUUID()}${ALLOWED_TYPES[file.mimetype]}`)
-});
-
+// Las fotos quedan en memoria (máximo 5 de 5 MB) hasta validar la petición;
+// después services/photoStorage.js las guarda en disco o en la nube.
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 5 },
   fileFilter: (req, file, cb) => {
-    if (ALLOWED_TYPES[file.mimetype]) return cb(null, true);
-    return cb(httpError(400, 'Solo se permiten imágenes JPG, PNG, WEBP o HEIC'));
+    if (!ALLOWED_TYPES[file.mimetype]) return cb(httpError(400, 'Solo se permiten imágenes JPG, PNG, WEBP o HEIC'));
+    // La extensión sale del tipo validado, nunca del nombre que manda el cliente
+    file.extension = ALLOWED_TYPES[file.mimetype];
+    return cb(null, true);
   }
 });
-
-// Borra archivos ya subidos cuando la petición se rechaza después de multer
-export const removeUploadedFiles = async (files = []) => {
-  await Promise.all(files.map(f => fs.promises.unlink(f.path).catch(() => {})));
-};
 
 export default upload;

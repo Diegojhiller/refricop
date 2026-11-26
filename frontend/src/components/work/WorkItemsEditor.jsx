@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Trash2, Plus, Camera } from 'lucide-react';
-import api, { getErrorMessage } from '../api/axios';
-import { notifyError, notifySuccess } from '../utils/notify';
-import { formatMoney } from '../utils/format';
+import api, { getErrorMessage } from '../../api/axios';
+import { notifyError, notifySuccess } from '../../utils/notify';
+import { formatMoney } from '../../utils/format';
+import { uploadWorkPhotos } from '../../utils/workPhotos';
 
 // Edición de repuestos/servicios de una orden ya creada.
 // El servidor devuelve al stock lo que se quita, descuenta lo nuevo y recalcula el total.
@@ -52,14 +53,11 @@ const WorkItemsEditor = ({ work, catalogItems, isAdmin, onSaved }) => {
 
   const uploadPhotos = async () => {
     if (files.length === 0) return;
-    const formData = new FormData();
-    formData.append('repairWorkId', work.id);
-    files.forEach(f => formData.append('photos', f));
     try {
-      const { data } = await api.post('/works/photos', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+      const photos = await uploadWorkPhotos(work.id, files);
       setFiles([]);
       notifySuccess('Fotos agregadas');
-      onSaved?.({ RepairPhotos: [...(work.RepairPhotos || []), ...data.photos] });
+      onSaved?.({ RepairPhotos: [...(work.RepairPhotos || []), ...photos] });
     } catch (err) {
       notifyError(getErrorMessage(err, 'No se pudieron subir las fotos'));
     }

@@ -1,6 +1,6 @@
 # Plan de mejoras Refricop — estado y próximos pasos
 
-> Última actualización: 25/11/2026. Documento para retomar el trabajo en la próxima sesión.
+> Última actualización: 26/11/2026. Documento para retomar el trabajo en la próxima sesión.
 
 ## Resumen del estado
 
@@ -9,16 +9,17 @@
 | 0 | Seguridad crítica | `fase-0-seguridad` | `2754f8d` | ✅ Hecha, subida, **PR pendiente de crear/mergear** |
 | 2 | Interfaz y experiencia (UX/UI) | `fase-2-ux` (sale de fase 0) | `6f53f6d` | ✅ Hecha, subida, **PR pendiente** |
 | 1 | Lógica de negocio | `fase-1-negocio` (sale de fase 2) | `a4e0eee` | ✅ Hecha, subida, **PR pendiente** |
-| 3 | Calidad de código y despliegue | — | — | ⏳ **Pendiente (próxima sesión)** |
+| 3 | Calidad de código y despliegue | `fase-3-calidad` (sale de fase 1) | — | ✅ Hecha, **commit pendiente** |
 
-Las ramas están apiladas: `main` → `fase-0-seguridad` → `fase-2-ux` → `fase-1-negocio`.
-**Orden de merge obligatorio: Fase 0 → Fase 2 → Fase 1.**
+Las ramas están apiladas: `main` → `fase-0-seguridad` → `fase-2-ux` → `fase-1-negocio` → `fase-3-calidad`.
+**Orden de merge obligatorio: Fase 0 → Fase 2 → Fase 1 → Fase 3.**
 
 ### PRs (crear a mano: no está instalado `gh`)
 
 - Fase 0: https://github.com/Diegojhiller/refricop/compare/main...fase-0-seguridad
 - Fase 2: https://github.com/Diegojhiller/refricop/compare/fase-0-seguridad...fase-2-ux
 - Fase 1: https://github.com/Diegojhiller/refricop/compare/fase-2-ux...fase-1-negocio
+- Fase 3: https://github.com/Diegojhiller/refricop/compare/fase-1-negocio...fase-3-calidad
 
 Si al mergear se borra la rama base, GitHub cambia la base del PR siguiente a `main` solo. Si no se borra, cambiarla a mano.
 Opcional: instalar GitHub CLI (`winget install GitHub.cli` y después `gh auth login`) para que los PRs se puedan crear desde la terminal.
@@ -53,6 +54,22 @@ Opcional: instalar GitHub CLI (`winget install GitHub.cli` y después `gh auth l
 - Editar/borrar clientes, borrar ítems del catálogo, pantalla **Equipo**, bandeja de consultas y moderación de reseñas.
 - Migración idempotente (se puede correr varias veces sin efecto extra) en `backend/src/migrations.js`.
 
+### Fase 3 — Calidad de código y despliegue
+- **Código muerto eliminado**: assets de la plantilla de Vite (`App.css`, `hero.png`, `react.svg`, `vite.svg`, `favicon.svg`, `icons.svg`), `frontend/README.md` de la plantilla, endpoints que el frontend nunca llamaba (`GET /finances/transactions` y `GET /settings/monthly-goal`: esos datos ya vienen en `GET /finances`), clases CSS e imports sin uso, y el doble redondeo del total en `createRepairWork`.
+- **Fotos**: `backend/src/services/photoStorage.js`. Con `CLOUDINARY_URL` se suben a Cloudinary; si no, van a `backend/uploads`. Las fotos se guardan recién después de validar permisos (antes quedaban en disco y había que borrarlas) y se borran al eliminar el turno.
+- **Tests**: `backend/tests` (Vitest + Supertest, 52 tests sobre `refricop_test`) y `frontend/e2e` (Playwright, 11 tests de escritorio y celular). CI en `.github/workflows/ci.yml`. Reemplazan a los scripts de `docs/auditoria/scripts/`, que se borraron.
+- **Archivos divididos**:
+  - `Dashboard.jsx` → `pages/dashboard/` (`AdminDashboard`, `TechDashboard`, `ClientDashboard`, `CloseServiceForm`, `ClientModals`).
+  - `WorkOrders.jsx` → `pages/work-orders/`.
+  - `AppointmentsList.jsx` → `pages/appointments/`.
+  - `CatalogManager.jsx` → `pages/catalog/`.
+  - Componentes compartidos de órdenes en `components/work/` (`ItemPicker`, `PhotoPicker`, `EquipmentTypeSelect`, `WorkItemsEditor`).
+  - Backend: `workController.js` → `appointmentController`, `repairWorkController`, `financeController` y `queryController` (+ `utils/roles.js`). `src/app.js` arma la app sin abrir el puerto (lo usan los tests).
+  - Estilos en línea de esas pantallas pasados a `src/styles/components.css`.
+- **Lint**: 0 errores (se arreglaron los 7 que había). `AuthContext` se movió a `context/authContextValue.js`.
+- **Rendimiento**: páginas con `React.lazy` y jsPDF cargado recién al descargar un PDF. El bundle inicial pasó de ~1,3 MB a ~250 KB.
+- **Catálogo**: el Admin ya puede editar nombre, precio, categoría y stock desde el detalle del ítem.
+
 ---
 
 ## Pendiente antes de publicar (lo hace el equipo)
@@ -66,54 +83,27 @@ Opcional: instalar GitHub CLI (`winget install GitHub.cli` y después `gh auth l
 
 ---
 
-## Fase 3 — Próxima sesión (por orden de prioridad)
+---
 
-### 1. Almacenamiento de fotos (importante para producción)
-- Hoy las fotos van a `backend/uploads/`. En Clever Cloud o Render ese disco se borra en cada deploy.
-- Opciones: **Cloudinary** (la más simple, tiene plan gratis) o S3 / Cloudflare R2. Cambiar `backend/src/middlewares/upload.js` y `uploadPhotos` en `workController.js`.
+## Pendiente (decisiones del equipo o funciones nuevas)
 
-### 2. Tests automáticos dentro del repo
-- Pasar los scripts de `docs/auditoria/scripts/` a tests reales:
-  - Backend: **Vitest + Supertest** con una base MySQL de prueba (o contenedor Docker).
-  - Frontend / E2E: **Playwright** (`@playwright/test`).
-- Agregar `npm test` y, opcionalmente, GitHub Actions (CI: que los tests corran solos en cada PR).
-
-### 3. Dividir archivos grandes
-- `frontend/src/pages/Dashboard.jsx` (~950 líneas, 3 vistas en una) → `AdminDashboard`, `TechDashboard`, `ClientDashboard`.
-- `WorkOrders.jsx`, `AppointmentsList.jsx` y `CatalogManager.jsx`: extraer los modales y formularios a componentes.
-- `backend/src/controllers/workController.js`: separar en `appointmentController`, `repairWorkController` y `financeController`.
-- Reducir los estilos en línea (`style={{...}}`) y pasarlos a clases de `src/styles/ui.css`.
-
-### 4. Errores de lint pendientes (7, todos previos)
-- `src/context/AuthContext.jsx:3`: mover `AuthContext` a su propio archivo (requisito de la recarga en caliente de Vite).
-- `src/pages/AppointmentsList.jsx:107` y `:153`: `fetchAppointments` usada antes de declararse y una dependencia faltante en `useEffect`.
-- `src/pages/ClientsBoard.jsx:21` (`fetchClients` antes de declararse) y `:293` (`index` sin usar).
-- `src/pages/WorkOrders.jsx:68`: `fetchWorks` antes de declararse.
-- `src/pages/BookAppointment.jsx:159`: variable `error` sin usar.
-
-### 5. Rendimiento y limpieza
-- Carga diferida de páginas con `React.lazy` (hoy el bundle es un único archivo de ~1,3 MB).
-- Paginación en `GET /appointments`, `/clients` y `/works` (hoy traen todo).
-- Borrar `frontend/src/App.css` (no se importa en ningún lado) y los assets sin uso (`react.svg`, `vite.svg`, `hero.png`).
-- `frontend/README.md` es el de la plantilla de Vite: reemplazarlo o borrarlo.
-
-### 6. Mejoras menores detectadas
-- El técnico todavía puede ver el listado completo de clientes (lo usa el autocompletado). Evaluar si se limita a sus clientes.
-- El catálogo no permite editar precio ni stock directamente (solo por pedidos de reposición); falta un formulario de edición para el Admin.
-- No hay "olvidé mi contraseña" ni cambio de contraseña desde el perfil.
-- Las notificaciones por socket no se reconectan con un token nuevo si la sesión se renueva.
+1. **Cloudinary en producción**: crear la cuenta y cargar `CLOUDINARY_URL` en el hosting. Las fotos viejas de `uploads/` no se migran solas.
+2. **Paginación** de `/appointments`, `/clients` y `/works`: no se hizo porque el frontend usa las listas completas (autocompletado, contadores). Conviene cuando haya varios miles de registros, junto con búsqueda del lado del servidor.
+3. **Técnico ve todos los clientes** (lo usa el autocompletado al agendar). Decidir si se limita a sus clientes.
+4. **Contraseñas**: falta "olvidé mi contraseña" (necesita un servicio de email) y cambiar la contraseña desde el perfil.
+5. **Socket**: no se reconecta si cambia el token sin recargar. Hoy el token no se renueva (vence y se vuelve al login), así que no pasa en la práctica.
+6. `FinanceDashboard.jsx` (445 líneas) y `ClientsBoard.jsx` (360) todavía tienen estilos en línea; se pueden dividir con el mismo criterio.
 
 ---
 
-## Cómo se probó (para reproducir)
+## Cómo probar
 
-1. Levantar MySQL de XAMPP: `C:\xampp\mysql\bin\mysqld.exe --defaults-file=C:\xampp\mysql\bin\my.ini --standalone`.
-2. Crear una base de prueba (por ejemplo `refricop_test`) y el Admin con `npm run create-user` usando las variables `DB_*`.
-3. Backend: `JWT_SECRET=... DB_NAME=refricop_test ... node src/index.js`. Frontend: `npx vite build` y después `npx vite preview --port 4173`.
-4. Scripts en `docs/auditoria/scripts/`:
-   - `seed2.mjs`: carga datos de ejemplo (técnicos, clientes, catálogo, turnos y una orden).
-   - `fase0test.mjs`: ataques de seguridad y flujos normales (API).
-   - `fase1test.mjs`: reglas de negocio de la Fase 1 (API).
-   - `fase2.mjs` y `fase1ui.mjs`: flujos en el navegador con `playwright-core` y Edge.
-   - Los `import` de estos scripts apuntan a rutas temporales: ajustarlos al pasarlos a tests reales (Fase 3).
-5. El rate limit de login es en memoria: reiniciar el backend entre suites si alguna prueba lo dispara.
+Con MySQL de XAMPP levantado (`C:\xampp\mysql\bin\mysqld.exe --defaults-file=C:\xampp\mysql\bin\my.ini --standalone`):
+
+```bash
+cd backend && npm test            # 52 tests de la API
+cd frontend && npm run lint
+cd frontend && npm run test:e2e   # 11 tests en el navegador (Edge)
+```
+
+Los dos usan la base `refricop_test`, que se borra en cada corrida. `backend/tests/e2e-server.js` carga los datos de ejemplo para los E2E.

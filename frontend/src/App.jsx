@@ -1,30 +1,33 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
-import { AuthProvider, AuthContext } from './context/AuthContext';
+import { AuthProvider } from './context/AuthContext';
+import { AuthContext } from './context/authContextValue';
 import { Bell } from 'lucide-react';
 import Landing from './pages/Landing';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import Dashboard from './pages/Dashboard';
 import Sidebar from './components/Sidebar';
 import MobileBottomNav from './components/MobileBottomNav';
 import ConfirmHost from './components/ConfirmDialog';
 import ThemeToggle from './components/ThemeToggle';
 import BrandMark from './components/BrandMark';
-
-import ClientsBoard from './pages/ClientsBoard';
-import CatalogManager from './pages/CatalogManager';
-import WorkOrders from './pages/WorkOrders';
-import BookAppointment from './pages/BookAppointment';
-import AppointmentsList from './pages/AppointmentsList';
-import FinanceDashboard from './pages/FinanceDashboard';
-import TeamManager from './pages/TeamManager';
-
 import { io } from 'socket.io-client';
 import api, { API_HOST } from './api/axios';
 import { ToastContainer, toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { formatDateTime } from './utils/format';
+
+// Cada página se descarga recién cuando se visita (bundle inicial más chico)
+const Login = React.lazy(() => import('./pages/Login'));
+const Register = React.lazy(() => import('./pages/Register'));
+const Dashboard = React.lazy(() => import('./pages/Dashboard'));
+const ClientsBoard = React.lazy(() => import('./pages/ClientsBoard'));
+const CatalogManager = React.lazy(() => import('./pages/CatalogManager'));
+const WorkOrders = React.lazy(() => import('./pages/WorkOrders'));
+const BookAppointment = React.lazy(() => import('./pages/BookAppointment'));
+const AppointmentsList = React.lazy(() => import('./pages/AppointmentsList'));
+const FinanceDashboard = React.lazy(() => import('./pages/FinanceDashboard'));
+const TeamManager = React.lazy(() => import('./pages/TeamManager'));
+
+const PageLoading = () => <div className="loading-state">Cargando...</div>;
 
 const NotificationsPanel = ({ socket }) => {
   const navigate = useNavigate();
@@ -172,7 +175,8 @@ const PrivateLayout = ({ children, roles }) => {
           </div>
         </header>
         <main className="main-content">
-          {children}
+          {/* La barra lateral queda visible mientras se descarga la página */}
+          <React.Suspense fallback={<PageLoading />}>{children}</React.Suspense>
         </main>
       </div>
       <MobileBottomNav onMenuClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} />
@@ -195,22 +199,24 @@ const App = () => {
       <Router>
         <ToastContainer newestOnTop />
         <ConfirmHost />
-        <Routes>
-          <Route path="/" element={<Landing />} />
-          <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
-          <Route path="/register" element={<PublicOnly><Register /></PublicOnly>} />
-          <Route path="/reservar" element={<BookAppointment />} />
+        <React.Suspense fallback={<PageLoading />}>
+          <Routes>
+            <Route path="/" element={<Landing />} />
+            <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
+            <Route path="/register" element={<PublicOnly><Register /></PublicOnly>} />
+            <Route path="/reservar" element={<BookAppointment />} />
 
-          <Route path="/dashboard" element={<PrivateLayout><Dashboard /></PrivateLayout>} />
-          <Route path="/appointments" element={<PrivateLayout roles={STAFF}><AppointmentsList /></PrivateLayout>} />
-          <Route path="/clients" element={<PrivateLayout roles={STAFF}><ClientsBoard /></PrivateLayout>} />
-          <Route path="/works" element={<PrivateLayout roles={STAFF}><WorkOrders /></PrivateLayout>} />
-          <Route path="/catalog" element={<PrivateLayout><CatalogManager /></PrivateLayout>} />
-          <Route path="/finances" element={<PrivateLayout roles={ADMIN}><FinanceDashboard /></PrivateLayout>} />
-          <Route path="/team" element={<PrivateLayout roles={ADMIN}><TeamManager /></PrivateLayout>} />
+            <Route path="/dashboard" element={<PrivateLayout><Dashboard /></PrivateLayout>} />
+            <Route path="/appointments" element={<PrivateLayout roles={STAFF}><AppointmentsList /></PrivateLayout>} />
+            <Route path="/clients" element={<PrivateLayout roles={STAFF}><ClientsBoard /></PrivateLayout>} />
+            <Route path="/works" element={<PrivateLayout roles={STAFF}><WorkOrders /></PrivateLayout>} />
+            <Route path="/catalog" element={<PrivateLayout><CatalogManager /></PrivateLayout>} />
+            <Route path="/finances" element={<PrivateLayout roles={ADMIN}><FinanceDashboard /></PrivateLayout>} />
+            <Route path="/team" element={<PrivateLayout roles={ADMIN}><TeamManager /></PrivateLayout>} />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </React.Suspense>
       </Router>
     </AuthProvider>
   );

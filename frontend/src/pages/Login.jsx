@@ -2,7 +2,7 @@ import React, { useState, useContext, useEffect } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { notifyInfo } from '../utils/notify';
 import api, { getErrorMessage } from '../api/axios';
-import { AuthContext } from '../context/AuthContext';
+import { AuthContext } from '../context/authContextValue';
 import { ShieldCheck, Lock, Mail } from 'lucide-react';
 import ThemeToggle from '../components/ThemeToggle';
 import { notifyError } from '../utils/notify';

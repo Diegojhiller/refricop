@@ -2,9 +2,12 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { register, login, getTechnicians, createStaffUser } from '../controllers/authController.js';
 import { getClients, createClient, updateClient, deleteClient } from '../controllers/clientController.js';
-import { getStaff, getStockRequests, createStockRequest, resolveStockRequest, getMonthlyGoal, setMonthlyGoal, getAllReviews, updateReview } from '../controllers/adminController.js';
+import { getStaff, getStockRequests, createStockRequest, resolveStockRequest, getAllReviews, updateReview } from '../controllers/adminController.js';
 import { getCatalog, createCatalogItem, updateCatalogItem, deleteCatalogItem } from '../controllers/catalogController.js';
-import { createAppointment, getAppointments, updateAppointment, deleteAppointment, bookAppointment, createQuery, getQueries, createRepairWork, getRepairWorks, uploadPhotos, getFinances, getDashboardStats, updateRepairWork, getFinanceTransactions, createFinanceTransaction, updateFinanceTransaction, deleteFinanceTransaction, replaceRepairItems, markQueryRead } from '../controllers/workController.js';
+import { bookAppointment, createAppointment, getAppointments, updateAppointment, deleteAppointment } from '../controllers/appointmentController.js';
+import { createQuery, getQueries, markQueryRead } from '../controllers/queryController.js';
+import { createRepairWork, getRepairWorks, updateRepairWork, replaceRepairItems, uploadPhotos } from '../controllers/repairWorkController.js';
+import { getFinances, createFinanceTransaction, updateFinanceTransaction, deleteFinanceTransaction, getDashboardStats, setMonthlyGoal } from '../controllers/financeController.js';
 import { createReview, getReviews, deleteReview } from '../controllers/reviewController.js';
 import { verifyToken, verifyRole } from '../middlewares/auth.js';
 import { validateBody, validateParams } from '../middlewares/validate.js';
@@ -88,13 +91,11 @@ router.post('/works/photos', verifyToken, verifyRole(STAFF), upload.array('photo
 
 // ---------- Finanzas y estadísticas (Admin) ----------
 router.get('/finances', verifyToken, verifyRole(ADMIN), getFinances);
-router.get('/finances/transactions', verifyToken, verifyRole(ADMIN), getFinanceTransactions);
 router.post('/finances/transactions', verifyToken, verifyRole(ADMIN), validateBody(S.createFinanceSchema), createFinanceTransaction);
 router.put('/finances/transactions/:id', verifyToken, verifyRole(ADMIN), id, validateBody(S.updateFinanceSchema), updateFinanceTransaction);
 router.delete('/finances/transactions/:id', verifyToken, verifyRole(ADMIN), id, deleteFinanceTransaction);
 
 router.get('/dashboard/stats', verifyToken, verifyRole(ADMIN), getDashboardStats);
-router.get('/settings/monthly-goal', verifyToken, verifyRole(ADMIN), getMonthlyGoal);
 router.put('/settings/monthly-goal', verifyToken, verifyRole(ADMIN), validateBody(S.monthlyGoalSchema), setMonthlyGoal);
 
 // ---------- Reseñas ----------

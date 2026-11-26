@@ -30,6 +30,19 @@ npm run dev                   # http://localhost:5173
 | `npm start` / `npm run dev` | Inicia la API (aplica migraciones pendientes al arrancar) |
 | `npm run create-user -- ...` | Crea o actualiza un Admin/Técnico desde la terminal |
 | `npm run link-clients` | Vincula turnos viejos sin ficha de cliente (agregar `-- --dry` para simular) |
+| `npm test` | Corre los tests de la API (ver **Tests**) |
+
+## Tests
+
+Requieren MySQL levantado. Usan la base `refricop_test`, que **se borra y se recrea** en cada corrida. Se puede cambiar con `TEST_DB_NAME` (tiene que terminar en `_test`), `TEST_DB_USER`, `TEST_DB_PASS`, `TEST_DB_HOST` y `TEST_DB_PORT`.
+
+```bash
+cd backend && npm test             # API: seguridad, reglas de negocio, fotos, socket y rate limit (Vitest + Supertest)
+cd frontend && npm run lint
+cd frontend && npm run test:e2e    # Navegador (Playwright): levanta la API y el frontend solos
+```
+
+En Windows los tests E2E usan el Edge instalado. En GitHub Actions (`.github/workflows/ci.yml`) todo corre solo en cada PR, con MySQL en un contenedor.
 
 ## Checklist antes de desplegar
 
@@ -38,7 +51,7 @@ npm run dev                   # http://localhost:5173
 3. Crear el primer Admin con `npm run create-user` (el registro público solo crea clientes). El resto del equipo se da de alta desde **Equipo** en el panel.
 4. Si la base ya tenía datos: correr `npm run link-clients -- --dry`, revisar y luego `npm run link-clients`.
 5. Auditar usuarios con privilegios: `SELECT id, name, email, role FROM Users WHERE role IN ('Admin','Technician');`
-6. **Fotos**: hoy se guardan en `backend/uploads/`. En hostings con disco efímero (se borra en cada deploy) hay que montar un volumen persistente o migrar a Cloudinary/S3.
+6. **Fotos**: definir `CLOUDINARY_URL` (Cloudinary tiene plan gratis). Sin esa variable se guardan en `backend/uploads/`, que en Clever Cloud o Render se borra en cada deploy.
 
 ## Reglas de negocio importantes
 

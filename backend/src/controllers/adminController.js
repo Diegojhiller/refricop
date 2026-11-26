@@ -1,4 +1,4 @@
-import { User, StockRequest, ServiceCatalog, Setting, Review, Client, sequelize } from '../models/index.js';
+import { User, StockRequest, ServiceCatalog, Review, Client, sequelize } from '../models/index.js';
 import { httpError } from '../utils/httpError.js';
 
 // ---------- Personal (Admin) ----------
@@ -50,17 +50,6 @@ export const resolveStockRequest = (approve) => async (req, res) => {
     return request;
   });
   res.json(await StockRequest.findByPk(result.id, { include: requestInclude }));
-};
-
-// ---------- Configuración ----------
-export const getMonthlyGoal = async (req, res) => {
-  const goal = await Setting.findByPk('monthlyGoal');
-  res.json({ value: goal ? Number(goal.value) : null });
-};
-
-export const setMonthlyGoal = async (req, res) => {
-  await Setting.upsert({ key: 'monthlyGoal', value: String(req.body.value) });
-  res.json({ value: req.body.value });
 };
 
 // ---------- Moderación de reseñas ----------

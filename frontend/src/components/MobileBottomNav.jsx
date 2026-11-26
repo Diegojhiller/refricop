@@ -1,7 +1,7 @@
 import React, { useContext } from 'react';
 import { NavLink } from 'react-router-dom';
 import { LayoutDashboard, Calendar, PackagePlus, Package, Menu } from 'lucide-react';
-import { AuthContext } from '../context/AuthContext';
+import { AuthContext } from '../context/authContextValue';
 
 const MobileBottomNav = ({ onMenuClick }) => {
   const { user } = useContext(AuthContext);
