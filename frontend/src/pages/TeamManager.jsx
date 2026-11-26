@@ -1,34 +1,27 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import { UserPlus, ShieldCheck, Wrench } from 'lucide-react';
 import api, { getErrorMessage } from '../api/axios';
+import { AuthContext } from '../context/authContextValue';
 import { notifyError, notifySuccess } from '../utils/notify';
 import { formatDate } from '../utils/format';
+import ResetPasswordButton from '../components/account/ResetPasswordButton';
 
 const EMPTY = { name: '', email: '', password: '', role: 'Technician' };
 
 // Alta de técnicos y administradores (solo Admin).
 // El registro público siempre crea clientes, así que el personal se da de alta acá.
 const TeamManager = () => {
+  const { user } = useContext(AuthContext);
   const [staff, setStaff] = useState([]);
   const [form, setForm] = useState(EMPTY);
   const [showForm, setShowForm] = useState(false);
+  const set = (field) => (e) => setForm(f => ({ ...f, [field]: e.target.value }));
 
-  const load = async () => {
-    try {
-      const { data } = await api.get('/users');
-      setStaff(data);
-    } catch (err) {
-      notifyError(getErrorMessage(err, 'No se pudo cargar el equipo'));
-    }
-  };
+  const load = useCallback(() => api.get('/users')
+    .then(({ data }) => setStaff(data))
+    .catch(err => notifyError(getErrorMessage(err, 'No se pudo cargar el equipo'))), []);
 
-  useEffect(() => {
-    let alive = true;
-    api.get('/users')
-      .then(({ data }) => { if (alive) setStaff(data); })
-      .catch(err => notifyError(getErrorMessage(err, 'No se pudo cargar el equipo')));
-    return () => { alive = false; };
-  }, []);
+  useEffect(() => { load(); }, [load]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -50,33 +43,33 @@ const TeamManager = () => {
           <h1>Equipo</h1>
           <p>Técnicos y administradores con acceso al sistema.</p>
         </div>
-        <button type="button" className="btn-primary allow-busy" onClick={() => setShowForm(!showForm)} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <button type="button" className="btn-primary allow-busy row" onClick={() => setShowForm(!showForm)}>
           <UserPlus size={18} /> {showForm ? 'Cerrar' : 'Agregar integrante'}
         </button>
       </div>
 
       {showForm && (
-        <form onSubmit={handleCreate} className="glass-panel animate-fade-in" style={{ marginBottom: 24, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-          <div className="input-group" style={{ marginBottom: 0 }}>
+        <form onSubmit={handleCreate} className="glass-panel animate-fade-in form-grid mb-md" style={{ gap: 12 }}>
+          <div className="input-group">
             <label>Nombre</label>
-            <input className="input-field" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required minLength={2} />
+            <input className="input-field" value={form.name} onChange={set('name')} required minLength={2} />
           </div>
-          <div className="input-group" style={{ marginBottom: 0 }}>
+          <div className="input-group">
             <label>Email</label>
-            <input type="email" className="input-field" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} required />
+            <input type="email" className="input-field" value={form.email} onChange={set('email')} required />
           </div>
-          <div className="input-group" style={{ marginBottom: 0 }}>
+          <div className="input-group">
             <label>Contraseña inicial</label>
-            <input type="password" className="input-field" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} required minLength={8} placeholder="Mínimo 8 caracteres" autoComplete="new-password" />
+            <input type="password" className="input-field" value={form.password} onChange={set('password')} required minLength={8} placeholder="Mínimo 8 caracteres" autoComplete="new-password" />
           </div>
-          <div className="input-group" style={{ marginBottom: 0 }}>
+          <div className="input-group">
             <label>Rol</label>
-            <select className="input-field" value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}>
+            <select className="input-field" value={form.role} onChange={set('role')}>
               <option value="Technician">Técnico</option>
               <option value="Admin">Administrador</option>
             </select>
           </div>
-          <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="row" style={{ gridColumn: '1 / -1' }}>
             <button type="submit" className="btn-primary">Crear usuario</button>
             <span className="muted-text">Compartile la contraseña inicial por un medio privado.</span>
           </div>
@@ -92,6 +85,7 @@ const TeamManager = () => {
                 <th>Email</th>
                 <th>Rol</th>
                 <th>Alta</th>
+                <th>Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -105,10 +99,15 @@ const TeamManager = () => {
                     </span>
                   </td>
                   <td data-label="Alta">{formatDate(u.createdAt)}</td>
+                  <td data-label="Acciones">
+                    {u.id === user?.id
+                      ? <span className="muted-text">Vos (usá Mi cuenta)</span>
+                      : <ResetPasswordButton userId={u.id} name={u.name} />}
+                  </td>
                 </tr>
               ))}
               {staff.length === 0 && (
-                <tr><td colSpan="4" style={{ textAlign: 'center', padding: 24, color: 'var(--text-secondary)' }}>Sin integrantes cargados.</td></tr>
+                <tr><td colSpan="5" className="empty-state">Sin integrantes cargados.</td></tr>
               )}
             </tbody>
           </table>

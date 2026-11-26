@@ -285,6 +285,87 @@
 .stock-badge.danger { background: var(--danger); color: #fff; }
 .stock-badge.warning { background: var(--warning); color: #000; }
 
+.eyebrow {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  color: var(--accent-cyan);
+  font-weight: bold;
+  letter-spacing: 0.05em;
+}
+.search-input { background-color: transparent !important; border: none !important; box-shadow: none !important; }
+
+/* Línea de tiempo (historial del cliente) */
+.timeline { display: flex; flex-direction: column; gap: 16px; padding-left: 20px; border-left: 2px solid var(--panel-border); }
+.timeline-item { position: relative; }
+.timeline-dot {
+  position: absolute;
+  left: -27px;
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent-blue);
+  border: 2px solid var(--panel-bg);
+}
+.timeline-dot.done { background: var(--success); }
+.timeline-work {
+  margin-top: 10px;
+  padding: 8px;
+  border-left: 3px solid var(--success);
+  background: rgba(16, 185, 129, 0.04);
+  border-radius: 0 4px 4px 0;
+}
+
+/* Finanzas */
+.goal-bar { background: rgba(127, 127, 127, 0.12); height: 12px; border-radius: 6px; overflow: hidden; }
+.goal-bar > div {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-blue) 0%, var(--accent-cyan) 100%);
+  border-radius: 6px;
+  transition: width 0.5s ease-out;
+}
+.share-bar { background: rgba(127, 127, 127, 0.12); height: 4px; border-radius: 2px; overflow: hidden; margin-top: 6px; width: 100px; }
+.share-bar > div { background: var(--accent-cyan); height: 100%; }
+.tx-tag { font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; }
+.tx-tag.in { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+.tx-tag.out { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
+.text-in { color: var(--success); }
+.text-out { color: var(--danger); }
+
+/* Confirmaciones y avisos que se abren desde otro modal quedan por encima */
+.confirm-backdrop { z-index: 10001; }
+
+.temp-password {
+  font-size: 1.4rem;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  color: var(--accent-cyan);
+  user-select: all;
+}
+.sidebar-account {
+  background: none;
+  border: none;
+  padding: 0;
+  margin-top: 8px;
+  color: var(--accent-cyan);
+  font-family: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent-cyan);
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
 /* Autocompletado (clientes) */
 .autocomplete { position: relative; }
 .autocomplete .input-field { width: 100%; }

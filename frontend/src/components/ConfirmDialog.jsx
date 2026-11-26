@@ -32,7 +32,7 @@ export const ConfirmHost = () => {
   const { title = 'Confirmar acción', message, confirmText = 'Confirmar', cancelText = 'Volver', danger = false } = dialog;
 
   return (
-    <div className="modal-backdrop" onClick={() => close(false)} role="presentation">
+    <div className="modal-backdrop confirm-backdrop" onClick={() => close(false)} role="presentation">
       <div
         className="glass-panel modal-card animate-fade-in"
         role="alertdialog"

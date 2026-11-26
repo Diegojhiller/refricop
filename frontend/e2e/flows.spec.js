@@ -101,3 +101,57 @@ test('el admin abre el detalle de la orden y descarga el PDF', async ({ page }) 
   await page.getByRole('button', { name: 'Descargar PDF' }).click();
   expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
 });
+
+test('el técnico ve solo a sus clientes', async ({ page }) => {
+  await login(page, 'tec@refri.test');
+  await page.goto('/clients');
+  await expect(page.locator('tbody tr').filter({ hasText: 'Ana Rodríguez' })).toHaveCount(1);
+  await expect(page.locator('tbody tr').filter({ hasText: 'Roberto Sosa' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Nuevo Cliente' })).toHaveCount(0);
+});
+
+test('el admin registra un movimiento de caja y se refleja en el balance', async ({ page }) => {
+  await login(page, 'admin@refri.test');
+  await page.goto('/finances');
+  await page.getByRole('button', { name: 'Registrar' }).click();
+  await page.getByLabel('Descripción / Detalle').fill('Compra de gas');
+  await page.getByLabel('Monto ($)').fill('5000');
+  await page.getByLabel('Tipo de Movimiento').selectOption('Egreso');
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.locator('tbody tr').filter({ hasText: 'Compra de gas' })).toContainText('-$5.000');
+  await expect(page.locator('.kpi-mini').filter({ hasText: 'Balance Neto' })).toContainText('$10.000');
+});
+
+test('olvidé mi contraseña: el admin genera una temporal y el cliente la cambia', async ({ page, context }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: '¿Olvidaste tu contraseña?' }).click();
+  await expect(page.getByText('Pedile al taller una contraseña temporal')).toBeVisible();
+
+  await login(page, 'admin@refri.test');
+  await page.goto('/clients');
+  await page.locator('tbody tr').filter({ hasText: 'Ana Rodríguez' }).click();
+  await page.getByRole('button', { name: 'Resetear contraseña de Ana Rodríguez' }).click();
+  await page.getByRole('button', { name: 'Generar contraseña' }).click();
+  const temporary = (await page.locator('.temp-password').innerText()).trim();
+  expect(temporary).toMatch(/^[A-Za-z2-9]{10}$/);
+  await expect(page.getByRole('link', { name: 'Enviar por WhatsApp' })).toHaveAttribute('href', /wa\.me\/5493516001111/);
+
+  await context.clearCookies();
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('/login');
+  await page.locator('input[type=email]').fill('ana@refri.test');
+  await page.locator('input[type=password]').fill(temporary);
+  await page.locator('button[type=submit]').click();
+  await expect(page).toHaveURL(/\/dashboard/);
+
+  await page.getByRole('button', { name: 'Mi cuenta' }).click();
+  await page.getByLabel('Contraseña actual').fill(temporary);
+  await page.getByLabel('Contraseña nueva', { exact: true }).fill('AnaNueva2026');
+  await page.getByLabel('Repetir contraseña nueva').fill('AnaNueva2026');
+  await page.getByRole('button', { name: 'Guardar contraseña' }).click();
+  await expect(toast(page)).toContainText('Contraseña actualizada');
+
+  // La sesión sigue activa con el token nuevo
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /Hola, Ana/ })).toBeVisible();
+});

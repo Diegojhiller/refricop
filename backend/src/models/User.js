@@ -23,6 +23,11 @@ const User = sequelize.define('User', {
   role: {
     type: DataTypes.ENUM('Admin', 'Technician', 'Client'),
     defaultValue: 'Client',
+  },
+  // Las sesiones (JWT) emitidas antes de esta fecha dejan de valer
+  passwordChangedAt: {
+    type: DataTypes.DATE,
+    allowNull: true,
   }
 }, {
   timestamps: true

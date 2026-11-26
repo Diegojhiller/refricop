@@ -1,6 +1,6 @@
 import express from 'express';
 import rateLimit from 'express-rate-limit';
-import { register, login, getTechnicians, createStaffUser } from '../controllers/authController.js';
+import { register, login, getTechnicians, createStaffUser, changePassword, resetUserPassword } from '../controllers/authController.js';
 import { getClients, createClient, updateClient, deleteClient } from '../controllers/clientController.js';
 import { getStaff, getStockRequests, createStockRequest, resolveStockRequest, getAllReviews, updateReview } from '../controllers/adminController.js';
 import { getCatalog, createCatalogItem, updateCatalogItem, deleteCatalogItem } from '../controllers/catalogController.js';
@@ -48,6 +48,8 @@ router.post('/auth/login', authLimiter, validateBody(S.loginSchema), login);
 router.post('/users', verifyToken, verifyRole(ADMIN), validateBody(S.createStaffSchema), createStaffUser);
 router.get('/technicians', verifyToken, verifyRole(STAFF), getTechnicians);
 router.get('/users', verifyToken, verifyRole(ADMIN), getStaff);
+router.put('/auth/password', authLimiter, verifyToken, validateBody(S.changePasswordSchema), changePassword);
+router.post('/users/:id/reset-password', verifyToken, verifyRole(ADMIN), id, resetUserPassword);
 
 // ---------- Público (Landing) ----------
 router.post('/appointments/book', publicFormLimiter, validateBody(S.bookAppointmentSchema), bookAppointment);
@@ -56,7 +58,8 @@ router.get('/reviews', getReviews);
 
 // ---------- Clientes ----------
 router.get('/clients', verifyToken, verifyRole(STAFF), getClients);
-router.post('/clients', verifyToken, verifyRole(STAFF), validateBody(S.createClientSchema), createClient);
+// Un técnico no da de alta clientes sueltos: los carga al agendar (se vinculan por teléfono)
+router.post('/clients', verifyToken, verifyRole(ADMIN), validateBody(S.createClientSchema), createClient);
 router.put('/clients/:id', verifyToken, verifyRole(STAFF), id, validateBody(S.updateClientSchema), updateClient);
 router.delete('/clients/:id', verifyToken, verifyRole(ADMIN), id, deleteClient);
 

@@ -9,10 +9,12 @@
 | 0 | Seguridad crítica | `fase-0-seguridad` | `2754f8d` | ✅ Hecha, subida, **PR pendiente de crear/mergear** |
 | 2 | Interfaz y experiencia (UX/UI) | `fase-2-ux` (sale de fase 0) | `6f53f6d` | ✅ Hecha, subida, **PR pendiente** |
 | 1 | Lógica de negocio | `fase-1-negocio` (sale de fase 2) | `a4e0eee` | ✅ Hecha, subida, **PR pendiente** |
-| 3 | Calidad de código y despliegue | `fase-3-calidad` (sale de fase 1) | — | ✅ Hecha, **commit pendiente** |
+| 3 | Calidad de código y despliegue | `fase-3-calidad` (sale de fase 1) | `df92bdf` | ✅ Hecha, subida, **PR pendiente** |
+| 4 | Cuentas, contraseñas y pantallas restantes | `fase-4-mejoras` (sale de fase 3) | ver `git log` | ✅ Hecha, subida, **PR pendiente** |
+| — | Despliegue | — | — | ⏳ **Pospuesto** (guía lista en `docs/DESPLIEGUE.md`) |
 
-Las ramas están apiladas: `main` → `fase-0-seguridad` → `fase-2-ux` → `fase-1-negocio` → `fase-3-calidad`.
-**Orden de merge obligatorio: Fase 0 → Fase 2 → Fase 1 → Fase 3.**
+Las ramas están apiladas: `main` → `fase-0-seguridad` → `fase-2-ux` → `fase-1-negocio` → `fase-3-calidad` → `fase-4-mejoras`.
+**Orden de merge obligatorio: Fase 0 → Fase 2 → Fase 1 → Fase 3 → Fase 4.**
 
 ### PRs (crear a mano: no está instalado `gh`)
 
@@ -20,6 +22,7 @@ Las ramas están apiladas: `main` → `fase-0-seguridad` → `fase-2-ux` → `fa
 - Fase 2: https://github.com/Diegojhiller/refricop/compare/fase-0-seguridad...fase-2-ux
 - Fase 1: https://github.com/Diegojhiller/refricop/compare/fase-2-ux...fase-1-negocio
 - Fase 3: https://github.com/Diegojhiller/refricop/compare/fase-1-negocio...fase-3-calidad
+- Fase 4: https://github.com/Diegojhiller/refricop/compare/fase-3-calidad...fase-4-mejoras
 
 Si al mergear se borra la rama base, GitHub cambia la base del PR siguiente a `main` solo. Si no se borra, cambiarla a mano.
 Opcional: instalar GitHub CLI (`winget install GitHub.cli` y después `gh auth login`) para que los PRs se puedan crear desde la terminal.
@@ -69,6 +72,17 @@ Opcional: instalar GitHub CLI (`winget install GitHub.cli` y después `gh auth l
 - **Lint**: 0 errores (se arreglaron los 7 que había). `AuthContext` se movió a `context/authContextValue.js`.
 - **Rendimiento**: páginas con `React.lazy` y jsPDF cargado recién al descargar un PDF. El bundle inicial pasó de ~1,3 MB a ~250 KB.
 - **Catálogo**: el Admin ya puede editar nombre, precio, categoría y stock desde el detalle del ítem.
+- `engines` (Node 22.12+) en los dos `package.json` y guía de despliegue en `docs/DESPLIEGUE.md`.
+
+### Fase 4 — Cuentas, contraseñas y pantallas restantes
+- **Mi cuenta**: cualquier usuario cambia su contraseña desde la barra lateral (`PUT /api/auth/password`). Se cierran sus otras sesiones y este dispositivo recibe un token nuevo.
+- **Olvidé mi contraseña (sin email, decisión del 26/11/2026)**: el Admin genera una contraseña temporal desde **Equipo** (personal) o desde la ficha del cliente (clientes con cuenta), con `POST /api/users/:id/reset-password`, y la manda por WhatsApp. El login muestra cómo pedirla.
+- **Sesiones validadas contra la base** (`middlewares/auth.js`): un token deja de valer si la contraseña cambió después de emitirlo (`Users.passwordChangedAt`, con migración), si el usuario se borró, o si le cambiaron el rol (rige en la siguiente petición).
+- **Técnico ve solo sus clientes (decisión del 26/11/2026)**: `GET /clients` filtra por sus turnos, solo edita esos clientes y no da de alta clientes sueltos (los carga al agendar; se vinculan por teléfono).
+- **Socket**: toma el token vigente en cada reconexión.
+- `FinanceDashboard.jsx` → `pages/finances/` y `ClientsBoard.jsx` → `pages/clients/`, sin estilos en línea repetidos.
+- **Bug corregido**: el diálogo de confirmación quedaba detrás de otros modales.
+- Tests: 62 de la API y 14 E2E. Versión de la app: 1.4.0.
 
 ---
 
@@ -81,18 +95,19 @@ Opcional: instalar GitHub CLI (`winget install GitHub.cli` y después `gh auth l
 5. Auditar usuarios con privilegios (el agujero del registro existió):
    `SELECT id, name, email, role FROM Users WHERE role IN ('Admin','Technician');`
 
----
+6. Cargar `CLOUDINARY_URL` y `TZ=America/Argentina/Cordoba` en el hosting. Paso a paso en `docs/DESPLIEGUE.md`.
 
 ---
 
-## Pendiente (decisiones del equipo o funciones nuevas)
+## Próximos pasos
 
-1. **Cloudinary en producción**: crear la cuenta y cargar `CLOUDINARY_URL` en el hosting. Las fotos viejas de `uploads/` no se migran solas.
-2. **Paginación** de `/appointments`, `/clients` y `/works`: no se hizo porque el frontend usa las listas completas (autocompletado, contadores). Conviene cuando haya varios miles de registros, junto con búsqueda del lado del servidor.
-3. **Técnico ve todos los clientes** (lo usa el autocompletado al agendar). Decidir si se limita a sus clientes.
-4. **Contraseñas**: falta "olvidé mi contraseña" (necesita un servicio de email) y cambiar la contraseña desde el perfil.
-5. **Socket**: no se reconecta si cambia el token sin recargar. Hoy el token no se renueva (vence y se vuelve al login), así que no pasa en la práctica.
-6. `FinanceDashboard.jsx` (445 líneas) y `ClientsBoard.jsx` (360) todavía tienen estilos en línea; se pueden dividir con el mismo criterio.
+1. **Mergear los PRs en orden** (0 → 2 → 1 → 3 → 4) y revisar que el CI de GitHub pase en el primero.
+2. **Desplegar** con `docs/DESPLIEGUE.md` (pospuesto por el equipo).
+
+### Ideas para más adelante (no bloquean)
+- **Paginación** de `/appointments`, `/clients` y `/works`: el frontend hoy usa las listas completas (autocompletado, contadores). Conviene cuando haya varios miles de registros, junto con búsqueda del lado del servidor.
+- **Recuperación por email**: si se contrata un servicio de correo (Resend, Brevo), sumar el link de "olvidé mi contraseña" automático.
+- **Forzar el cambio de la contraseña temporal** en el primer ingreso (hoy se recomienda, no se obliga).
 
 ---
 
@@ -101,9 +116,9 @@ Opcional: instalar GitHub CLI (`winget install GitHub.cli` y después `gh auth l
 Con MySQL de XAMPP levantado (`C:\xampp\mysql\bin\mysqld.exe --defaults-file=C:\xampp\mysql\bin\my.ini --standalone`):
 
 ```bash
-cd backend && npm test            # 52 tests de la API
+cd backend && npm test            # 62 tests de la API
 cd frontend && npm run lint
-cd frontend && npm run test:e2e   # 11 tests en el navegador (Edge)
+cd frontend && npm run test:e2e   # 14 tests en el navegador (Edge)
 ```
 
 Los dos usan la base `refricop_test`, que se borra en cada corrida. `backend/tests/e2e-server.js` carga los datos de ejemplo para los E2E.

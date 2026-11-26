@@ -1,7 +1,8 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/authContextValue';
-import { LayoutDashboard, Users, Calendar, LogOut, Package, PackagePlus, DollarSign, X, Snowflake, ShieldCheck } from 'lucide-react';
+import { LayoutDashboard, Users, Calendar, LogOut, Package, PackagePlus, DollarSign, X, Snowflake, ShieldCheck, UserCog } from 'lucide-react';
+import AccountModal from './account/AccountModal';
 import { APP_VERSION } from '../config/business';
 
 const ROLE_LABELS = { Admin: 'Administrador', Technician: 'Técnico', Client: 'Cliente' };
@@ -10,6 +11,7 @@ const Sidebar = ({ isMobileOpen, closeMobileMenu }) => {
   const { user, logoutContext } = React.useContext(AuthContext);
   const navigate = useNavigate();
   const role = user?.role;
+  const [showAccount, setShowAccount] = React.useState(false);
 
   const handleLogout = () => {
     logoutContext();
@@ -35,6 +37,9 @@ const Sidebar = ({ isMobileOpen, closeMobileMenu }) => {
             {user?.name}
             <span>{ROLE_LABELS[role] || role}</span>
           </p>
+          <button type="button" className="sidebar-account allow-busy" onClick={() => { setShowAccount(true); closeMobileMenu?.(); }}>
+            <UserCog size={14} /> Mi cuenta
+          </button>
         </div>
 
         <nav className="sidebar-nav" onClick={closeMobileMenu}>
@@ -79,12 +84,13 @@ const Sidebar = ({ isMobileOpen, closeMobileMenu }) => {
           </NavLink>
         </nav>
 
-        <button type="button" onClick={handleLogout} className="btn-secondary allow-busy" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+        <button type="button" onClick={handleLogout} className="btn-secondary allow-busy" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
           <LogOut size={18} />
           Cerrar sesión
         </button>
         <p className="sidebar-version">Refricop v{APP_VERSION}</p>
       </aside>
+      {showAccount && <AccountModal onClose={() => setShowAccount(false)} />}
     </>
   );
 };

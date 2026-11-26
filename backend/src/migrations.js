@@ -21,4 +21,7 @@ export const runMigrations = async () => {
     await sequelize.query("UPDATE RepairWorks SET finishedAt = updatedAt WHERE status = 'Finalizado' AND finishedAt IS NULL");
     console.log('Migración: finishedAt completado para órdenes finalizadas existentes.');
   }
+
+  // 2) Fecha del último cambio de contraseña (invalida sesiones anteriores)
+  await addColumnIfMissing('Users', 'passwordChangedAt', { type: DataTypes.DATE, allowNull: true });
 };

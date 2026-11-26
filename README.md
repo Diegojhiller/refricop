@@ -62,3 +62,5 @@ Guía paso a paso para Render + Vercel + Clever Cloud: [`docs/DESPLIEGUE.md`](do
 - Los precios de los ítems salen del catálogo; solo un Admin puede aplicar otro precio. El stock se descuenta y se devuelve al editar ítems.
 - Un técnico no puede tener dos visitas activas a menos de 1 hora.
 - Toda reserva queda vinculada a una ficha de cliente (se busca por teléfono o se crea).
+- Un técnico solo ve a los clientes que tuvieron turnos con él.
+- **Contraseñas**: cada usuario la cambia desde *Mi cuenta*. Si alguien la olvida, el Admin le genera una temporal (desde **Equipo** o la ficha del cliente). Cambiarla o resetearla cierra las sesiones abiertas de esa cuenta.

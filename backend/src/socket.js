@@ -10,11 +10,15 @@ const techRoom = (id) => `tech:${id}`;
 export const initSocket = (server, corsOptions) => {
   const io = new Server(server, { cors: corsOptions });
 
-  io.use((socket, next) => {
-    const user = decodeToken(socket.handshake.auth?.token);
-    if (!user) return next(new Error('No autorizado'));
-    socket.data.user = user;
-    return next();
+  io.use(async (socket, next) => {
+    try {
+      const user = await decodeToken(socket.handshake.auth?.token);
+      if (!user) return next(new Error('No autorizado'));
+      socket.data.user = user;
+      return next();
+    } catch (err) {
+      return next(err);
+    }
   });
 
   io.on('connection', (socket) => {

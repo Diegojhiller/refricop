@@ -127,11 +127,13 @@ const PrivateLayout = ({ children, roles }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
   const [socket, setSocket] = React.useState(null);
   const isStaff = user && user.role !== 'Client';
+  const userId = user?.id;
 
   React.useEffect(() => {
     // Solo el personal recibe avisos en tiempo real
     if (!isStaff) return undefined;
-    const s = io(API_HOST, { auth: { token: localStorage.getItem('ref_token') } });
+    // auth como función: cada reconexión usa el token vigente (por ejemplo, después de cambiar la contraseña)
+    const s = io(API_HOST, { auth: (cb) => cb({ token: localStorage.getItem('ref_token') }) });
     setSocket(s);
 
     s.on('nueva_reserva', (data) => {
@@ -156,7 +158,7 @@ const PrivateLayout = ({ children, roles }) => {
     });
 
     return () => s.disconnect();
-  }, [isStaff]);
+  }, [isStaff, userId]);
 
   if (!user) return <Navigate to="/login" replace />;
   if (roles && !roles.includes(user.role)) return <Navigate to="/dashboard" replace />;

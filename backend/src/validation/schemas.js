@@ -72,6 +72,11 @@ export const createStaffSchema = z.object({
   role: z.enum(['Admin', 'Technician'])
 });
 
+export const changePasswordSchema = z.object({
+  currentPassword: z.string({ required_error: 'Campo obligatorio' }).min(1, 'Campo obligatorio').max(100),
+  newPassword: password
+});
+
 // ---------- Turnos ----------
 // Reserva pública (sin login): nunca acepta técnico ni estado
 export const bookAppointmentSchema = z.object({

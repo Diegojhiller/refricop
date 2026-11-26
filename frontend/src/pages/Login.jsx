@@ -1,15 +1,33 @@
 import React, { useState, useContext, useEffect } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
-import { notifyInfo } from '../utils/notify';
 import api, { getErrorMessage } from '../api/axios';
 import { AuthContext } from '../context/authContextValue';
 import { ShieldCheck, Lock, Mail } from 'lucide-react';
 import ThemeToggle from '../components/ThemeToggle';
-import { notifyError } from '../utils/notify';
+import { notifyError, notifyInfo } from '../utils/notify';
+import { BUSINESS, whatsappLink } from '../config/business';
+
+// Sin servicio de email: la contraseña la resetea el taller y la pasa por WhatsApp o teléfono
+const ForgotPasswordHelp = () => {
+  const wa = whatsappLink('Hola, olvidé mi contraseña de Refricop. ¿Me pueden generar una nueva?');
+  return (
+    <div className="subpanel text-left" style={{ marginTop: 12, fontSize: '0.88rem' }}>
+      <p>Pedile al taller una contraseña temporal. Después podés cambiarla desde <strong>Mi cuenta</strong>.</p>
+      {(wa || BUSINESS.phone) && (
+        <p style={{ marginTop: 8 }}>
+          {wa && <a href={wa} target="_blank" rel="noopener noreferrer">Escribir por WhatsApp</a>}
+          {wa && BUSINESS.phone && ' · '}
+          {BUSINESS.phone && <a href={`tel:${BUSINESS.phone}`}>Llamar al {BUSINESS.phone}</a>}
+        </p>
+      )}
+    </div>
+  );
+};
 
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showForgot, setShowForgot] = useState(false);
   const { loginContext } = useContext(AuthContext);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -82,6 +100,10 @@ const Login = () => {
         <p className="muted-text" style={{ marginTop: '18px' }}>
           ¿No tenés cuenta? <Link to="/register">Registrate</Link>
         </p>
+        <p className="muted-text" style={{ marginTop: 8 }}>
+          <button type="button" className="link-button allow-busy" onClick={() => setShowForgot(!showForgot)}>¿Olvidaste tu contraseña?</button>
+        </p>
+        {showForgot && <ForgotPasswordHelp />}
       </div>
     </div>
   );
