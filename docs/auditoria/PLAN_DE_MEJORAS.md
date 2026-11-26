@@ -6,26 +6,15 @@
 
 | Fase | Tema | Rama | Commit | Estado |
 |---|---|---|---|---|
-| 0 | Seguridad crítica | `fase-0-seguridad` | `2754f8d` | ✅ Hecha, subida, **PR pendiente de crear/mergear** |
-| 2 | Interfaz y experiencia (UX/UI) | `fase-2-ux` (sale de fase 0) | `6f53f6d` | ✅ Hecha, subida, **PR pendiente** |
-| 1 | Lógica de negocio | `fase-1-negocio` (sale de fase 2) | `a4e0eee` | ✅ Hecha, subida, **PR pendiente** |
-| 3 | Calidad de código y despliegue | `fase-3-calidad` (sale de fase 1) | `df92bdf` | ✅ Hecha, subida, **PR pendiente** |
-| 4 | Cuentas, contraseñas y pantallas restantes | `fase-4-mejoras` (sale de fase 3) | ver `git log` | ✅ Hecha, subida, **PR pendiente** |
+| 0 | Seguridad crítica | `fase-0-seguridad` | `2754f8d` | ✅ Hecha, subida, **mergeada en main** |
+| 2 | Interfaz y experiencia (UX/UI) | `fase-2-ux` (sale de fase 0) | `6f53f6d` | ✅ Hecha, subida, **mergeada en main** |
+| 1 | Lógica de negocio | `fase-1-negocio` (sale de fase 2) | `a4e0eee` | ✅ Hecha, subida, **mergeada en main** |
+| 3 | Calidad de código y despliegue | `fase-3-calidad` (sale de fase 1) | `df92bdf` | ✅ Hecha, subida, **mergeada en main** |
+| 4 | Cuentas, contraseñas y pantallas restantes | `fase-4-mejoras` (sale de fase 3) | `5af3acc` | ✅ Hecha, subida, **mergeada en main** |
 | — | Despliegue | — | — | ⏳ **Pospuesto** (guía lista en `docs/DESPLIEGUE.md`) |
 
-Las ramas están apiladas: `main` → `fase-0-seguridad` → `fase-2-ux` → `fase-1-negocio` → `fase-3-calidad` → `fase-4-mejoras`.
-**Orden de merge obligatorio: Fase 0 → Fase 2 → Fase 1 → Fase 3 → Fase 4.**
+Todas las fases se mergearon en `main` el 26/11/2026 (fast-forward a `5af3acc`). Las ramas `fase-*` quedan como historial.
 
-### PRs (crear a mano: no está instalado `gh`)
-
-- Fase 0: https://github.com/Diegojhiller/refricop/compare/main...fase-0-seguridad
-- Fase 2: https://github.com/Diegojhiller/refricop/compare/fase-0-seguridad...fase-2-ux
-- Fase 1: https://github.com/Diegojhiller/refricop/compare/fase-2-ux...fase-1-negocio
-- Fase 3: https://github.com/Diegojhiller/refricop/compare/fase-1-negocio...fase-3-calidad
-- Fase 4: https://github.com/Diegojhiller/refricop/compare/fase-3-calidad...fase-4-mejoras
-
-Si al mergear se borra la rama base, GitHub cambia la base del PR siguiente a `main` solo. Si no se borra, cambiarla a mano.
-Opcional: instalar GitHub CLI (`winget install GitHub.cli` y después `gh auth login`) para que los PRs se puedan crear desde la terminal.
 
 ---
 
@@ -101,7 +90,7 @@ Opcional: instalar GitHub CLI (`winget install GitHub.cli` y después `gh auth l
 
 ## Próximos pasos
 
-1. **Mergear los PRs en orden** (0 → 2 → 1 → 3 → 4) y revisar que el CI de GitHub pase en el primero.
+1. Revisar que el CI de GitHub (pestaña **Actions**) haya pasado en verde para el push a `main`.
 2. **Desplegar** con `docs/DESPLIEGUE.md` (pospuesto por el equipo).
 
 ### Ideas para más adelante (no bloquean)
