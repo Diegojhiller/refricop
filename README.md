@@ -46,6 +46,8 @@ En Windows los tests E2E usan el Edge instalado. En GitHub Actions (`.github/wor
 
 ## Checklist antes de desplegar
 
+Guía paso a paso para Render + Vercel + Clever Cloud: [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
+
 1. **Backend**: configurar `NODE_ENV=production`, `JWT_SECRET` (48+ caracteres aleatorios), `CORS_ORIGINS` (URL del frontend) y la base (`MYSQL_ADDON_URI` o `DB_*`). Ver `backend/.env.example`.
 2. **Frontend**: `VITE_API_URL` con la URL pública de la API y los datos de contacto `VITE_BUSINESS_PHONE`, `VITE_BUSINESS_WHATSAPP`, `VITE_BUSINESS_EMAIL`, `VITE_BUSINESS_AREA` (o editar `frontend/src/config/business.js`).
 3. Crear el primer Admin con `npm run create-user` (el registro público solo crea clientes). El resto del equipo se da de alta desde **Equipo** en el panel.
