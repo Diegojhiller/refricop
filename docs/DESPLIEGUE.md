@@ -1,8 +1,8 @@
-# Guía de despliegue — Render + Vercel + Clever Cloud
+# Guía de despliegue — Render + Vercel + Supabase
 
 | Parte | Dónde | Qué es |
 |---|---|---|
-| Base de datos MySQL | **Clever Cloud** (add-on MySQL) | Datos de turnos, órdenes, clientes, etc. |
+| Base de datos PostgreSQL | **Supabase** | Datos de turnos, órdenes, clientes, etc. |
 | API (carpeta `backend/`) | **Render** (Web Service) | Node + Express + Socket.io |
 | Web (carpeta `frontend/`) | **Vercel** | React + Vite (PWA) |
 | Fotos de las órdenes | **Cloudinary** | El disco de Render se borra en cada deploy |
@@ -14,21 +14,22 @@ Orden recomendado: **0 → 1 → 2 → 3 → 4 → 5 → 6**. La URL de Render s
 ## 0. Antes de empezar
 
 1. Verificar que el CI de GitHub (pestaña **Actions**) esté en verde para el último commit de `main`. Render y Vercel despliegan desde `main`.
-2. Tener a mano cuentas en Clever Cloud, Render, Vercel y Cloudinary (todas tienen plan gratis). Render y Vercel se pueden crear entrando con GitHub.
+2. Tener a mano cuentas en Supabase, Render, Vercel y Cloudinary (todas tienen plan gratis). Render y Vercel se pueden crear entrando con GitHub.
 
 ---
 
-## 1. Base de datos — Clever Cloud
+## 1. Base de datos — Supabase
 
-Si la base ya existe, no hay que crear nada: solo copiar la URI.
+1. En https://supabase.com → **New project**. Región: **South America (São Paulo)** (la más cercana a Argentina).
+2. Elegir una **contraseña de base** larga y guardarla (se usa en la URI). Si tiene símbolos como `@`, `#` o `/`, conviene una solo con letras y números para no tener que escaparla.
+3. Cuando el proyecto esté listo: botón **Connect** (arriba) → pestaña **Connection string** → **Session pooler**. Copiar la URI y reemplazar `[YOUR-PASSWORD]` por la contraseña del punto 2. Queda así:
+   `postgresql://postgres.xxxxxxxx:CLAVE@aws-0-sa-east-1.pooler.supabase.com:5432/postgres`
 
-1. En la consola de Clever Cloud, abrir el add-on **MySQL**.
-2. En **Add-on dashboard / Information**, copiar `MYSQL_ADDON_URI` (formato `mysql://usuario:clave@host:puerto/base`).
-3. **Hacer un backup antes de desplegar** (pestaña **Backups** del add-on, o con `mysqldump` usando los datos de la URI).
+Usar la del **Session pooler** y no la "Direct connection": la directa solo funciona por IPv6 y Render no la alcanza.
 
-Al arrancar, la API crea sola las tablas nuevas (`Settings`, `StockRequests`) y agrega la columna `RepairWorks.finishedAt`. No borra ni modifica columnas existentes.
+Al arrancar, la API crea todas las tablas sola. No hay que correr nada en el editor SQL de Supabase.
 
-> El plan gratuito de MySQL de Clever Cloud permite muy pocas conexiones simultáneas. Si aparece el error `Too many connections`, cerrá los clientes de MySQL que tengas abiertos (Workbench, phpMyAdmin) o pasá a un plan pago.
+> **Plan gratuito de Supabase**: el proyecto se **pausa después de 7 días sin uso**. Se reactiva desde el panel con **Restore project** (tarda unos minutos). Con uso diario del taller no pasa.
 
 ---
 
@@ -49,7 +50,7 @@ El repositorio trae `render.yaml` con toda la configuración de este paso.
 
 1. **New → Blueprint** → conectar el repositorio `Diegojhiller/refricop`.
 2. Render pide las 3 variables marcadas como secretas:
-   - `MYSQL_ADDON_URI`: la URI del paso 1.
+   - `DATABASE_URL`: la URI del paso 1.
    - `CLOUDINARY_URL`: la del paso 2.
    - `CORS_ORIGINS`: por ahora poner `https://example.com`; se corrige en el paso 5.
 3. `JWT_SECRET` lo genera Render solo. `NODE_ENV` y `TZ` ya vienen cargadas.
@@ -77,7 +78,7 @@ El repositorio trae `render.yaml` con toda la configuración de este paso.
    |---|---|
    | `NODE_ENV` | `production` |
    | `JWT_SECRET` | generarlo con `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
-   | `MYSQL_ADDON_URI` | la URI del paso 1 |
+   | `DATABASE_URL` | la URI del paso 1 |
    | `CLOUDINARY_URL` | la del paso 2 |
    | `TZ` | `America/Argentina/Cordoba` |
    | `CORS_ORIGINS` | por ahora dejar vacío; se completa en el paso 5 |
@@ -143,25 +144,15 @@ Se corren **desde tu computadora**, apuntando a la base de producción. En Power
 
 ```powershell
 cd backend
-$env:MYSQL_ADDON_URI = "mysql://usuario:clave@host:puerto/base"   # la del paso 1
+$env:DATABASE_URL = "postgresql://postgres.xxxx:CLAVE@aws-0-sa-east-1.pooler.supabase.com:5432/postgres"   # la del paso 1
 
 # 1) Crear el primer Admin (el registro público solo crea clientes)
 npm run create-user -- --name "Tu Nombre" --email tu@mail.com --password "ClaveSegura123" --role Admin
 
-# 2) Solo si la base ya tenía datos: vincular turnos viejos a fichas de cliente
-npm run link-clients -- --dry     # simula y muestra qué haría
-npm run link-clients              # lo aplica
-
-Remove-Item Env:MYSQL_ADDON_URI   # no dejar la URI cargada en la terminal
+Remove-Item Env:DATABASE_URL   # no dejar la URI cargada en la terminal
 ```
 
-3) Auditar quién tiene permisos de personal. El registro público permitía crear Admins antes de la Fase 0. Correr esta consulta en la base:
-
-```sql
-SELECT id, name, email, role FROM Users WHERE role IN ('Admin','Technician');
-```
-
-Si aparece alguien desconocido, pasarlo a cliente con `UPDATE Users SET role = 'Client' WHERE id = ...;` o borrarlo.
+Con una base nueva no hace falta `npm run link-clients` (es solo para datos viejos de antes de la Fase 1).
 
 ---
 
@@ -183,7 +174,7 @@ Si aparece alguien desconocido, pasarlo a cliente con `UPDATE Users SET role = '
 | La web dice "No se pudo conectar con el servidor" | `VITE_API_URL` mal (con `/api` o barra final), o la API dormida en Render (esperar 1 minuto) |
 | Error de CORS en la consola del navegador | `CORS_ORIGINS` no coincide exactamente con la URL de Vercel (http/https, barra final, www) |
 | La API no arranca: `FATAL: falta la variable de entorno JWT_SECRET` | Falta cargar `JWT_SECRET` en Render |
-| La API no arranca: `No se pudo conectar a la base de datos` | `MYSQL_ADDON_URI` mal copiada, o el add-on está pausado |
+| La API no arranca: `No se pudo conectar a la base de datos` | `DATABASE_URL` mal copiada (¿quedó `[YOUR-PASSWORD]`?), se usó la conexión directa en vez del Session pooler, o el proyecto de Supabase está pausado |
 | Las fotos desaparecen después de un deploy | Falta `CLOUDINARY_URL` en Render |
 | "Turnos hoy" o el mes de Finanzas están corridos | Falta `TZ=America/Argentina/Cordoba` en Render |
 | Se cambió un dato de contacto y no se ve | Las variables `VITE_*` necesitan un **Redeploy** en Vercel |

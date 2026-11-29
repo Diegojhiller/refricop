@@ -77,6 +77,7 @@ Todas las fases se mergearon en `main` el 26/11/2026 (fast-forward a `5af3acc`).
 - **Dependencias**: `npm audit fix` en backend y frontend (el frontend queda sin vulnerabilidades) y **zod 3 → 4** en el backend (vulnerabilidad alta de zod 3). Mensajes de validación por defecto en español (`z.config(z.locales.es())`). La edición parcial del catálogo ya no aplica los valores por defecto (en zod 4 `.partial()` los aplicaba y habría pisado categoría y stock), con test.
 - Queda 1 aviso moderado de `uuid` dentro de Sequelize 6: solo afecta a uuid v3/v5/v6 con buffer, que Sequelize no usa.
 - `render.yaml` (Blueprint de Render) y guía actualizada. Tests: 63 de la API y 14 E2E.
+- **Base de datos: MySQL (Clever Cloud) → PostgreSQL (Supabase)**, decisión del 29/11/2026 (la base vieja solo tenía datos de prueba y el plan gratis de Clever Cloud admite muy pocas conexiones). La API usa `DATABASE_URL` (Session pooler de Supabase, con SSL automático) o `DB_*` en local. Tests y CI corren sobre PostgreSQL 17.
 
 ---
 
@@ -89,7 +90,7 @@ Todas las fases se mergearon en `main` el 26/11/2026 (fast-forward a `5af3acc`).
 5. Auditar usuarios con privilegios (el agujero del registro existió):
    `SELECT id, name, email, role FROM Users WHERE role IN ('Admin','Technician');`
 
-6. Cargar `CLOUDINARY_URL` y `TZ=America/Argentina/Cordoba` en el hosting. Paso a paso en `docs/DESPLIEGUE.md`.
+6. Cargar `DATABASE_URL` (Supabase), `CLOUDINARY_URL` y `TZ=America/Argentina/Cordoba` en el hosting. Paso a paso en `docs/DESPLIEGUE.md`.
 
 ---
 
@@ -107,7 +108,7 @@ Todas las fases se mergearon en `main` el 26/11/2026 (fast-forward a `5af3acc`).
 
 ## Cómo probar
 
-Con MySQL de XAMPP levantado (`C:\xampp\mysql\bin\mysqld.exe --defaults-file=C:\xampp\mysql\bin\my.ini --standalone`):
+Con PostgreSQL 17 levantado en la PC (usuario `postgres`, clave `postgres`, puerto 5432; se instala con `winget install PostgreSQL.PostgreSQL.17`):
 
 ```bash
 cd backend && npm test            # 63 tests de la API

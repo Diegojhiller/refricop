@@ -2,7 +2,7 @@
 
 Gestión de un servicio técnico a domicilio de aires acondicionados y lavarropas: turnos, órdenes de trabajo, clientes, catálogo/stock y caja.
 
-- **backend/**: API Node.js + Express 5 + Sequelize (MySQL) + Socket.io
+- **backend/**: API Node.js + Express 5 + Sequelize (PostgreSQL) + Socket.io
 - **frontend/**: React 19 + Vite (PWA, empaquetable con Capacitor)
 
 Roles: **Admin** (todo), **Técnico** (sus turnos y órdenes), **Cliente** (sus turnos, reseñas y precios).
@@ -12,7 +12,7 @@ Roles: **Admin** (todo), **Técnico** (sus turnos y órdenes), **Cliente** (sus 
 ```bash
 # Backend
 cd backend
-cp .env.example .env          # completar DB_* y JWT_SECRET
+cp .env.example .env          # completar DB_* (PostgreSQL local) y JWT_SECRET
 npm install
 npm run create-user -- --name "Tu Nombre" --email tu@mail.com --password "ClaveSegura123" --role Admin
 npm run dev                   # http://localhost:5000
@@ -34,7 +34,7 @@ npm run dev                   # http://localhost:5173
 
 ## Tests
 
-Requieren MySQL levantado. Usan la base `refricop_test`, que **se borra y se recrea** en cada corrida. Se puede cambiar con `TEST_DB_NAME` (tiene que terminar en `_test`), `TEST_DB_USER`, `TEST_DB_PASS`, `TEST_DB_HOST` y `TEST_DB_PORT`.
+Requieren PostgreSQL levantado (por defecto usuario `postgres`, clave `postgres`, puerto 5432). Usan la base `refricop_test`, que **se borra y se recrea** en cada corrida. Se puede cambiar con `TEST_DB_NAME` (tiene que terminar en `_test`), `TEST_DB_USER`, `TEST_DB_PASS`, `TEST_DB_HOST` y `TEST_DB_PORT`.
 
 ```bash
 cd backend && npm test             # API: seguridad, reglas de negocio, fotos, socket y rate limit (Vitest + Supertest)
@@ -42,18 +42,16 @@ cd frontend && npm run lint
 cd frontend && npm run test:e2e    # Navegador (Playwright): levanta la API y el frontend solos
 ```
 
-En Windows los tests E2E usan el Edge instalado. En GitHub Actions (`.github/workflows/ci.yml`) todo corre solo en cada PR, con MySQL en un contenedor.
+En Windows los tests E2E usan el Edge instalado. En GitHub Actions (`.github/workflows/ci.yml`) todo corre solo en cada PR, con PostgreSQL en un contenedor.
 
 ## Checklist antes de desplegar
 
-Guía paso a paso para Render + Vercel + Clever Cloud: [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
+Guía paso a paso para Render + Vercel + Supabase: [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
 
-1. **Backend**: configurar `NODE_ENV=production`, `JWT_SECRET` (48+ caracteres aleatorios), `CORS_ORIGINS` (URL del frontend) y la base (`MYSQL_ADDON_URI` o `DB_*`). Ver `backend/.env.example`.
+1. **Backend**: configurar `NODE_ENV=production`, `JWT_SECRET` (48+ caracteres aleatorios), `CORS_ORIGINS` (URL del frontend) y la base (`DATABASE_URL` de Supabase). Ver `backend/.env.example`.
 2. **Frontend**: `VITE_API_URL` con la URL pública de la API y los datos de contacto `VITE_BUSINESS_PHONE`, `VITE_BUSINESS_WHATSAPP`, `VITE_BUSINESS_EMAIL`, `VITE_BUSINESS_AREA` (o editar `frontend/src/config/business.js`).
 3. Crear el primer Admin con `npm run create-user` (el registro público solo crea clientes). El resto del equipo se da de alta desde **Equipo** en el panel.
-4. Si la base ya tenía datos: correr `npm run link-clients -- --dry`, revisar y luego `npm run link-clients`.
-5. Auditar usuarios con privilegios: `SELECT id, name, email, role FROM Users WHERE role IN ('Admin','Technician');`
-6. **Fotos**: definir `CLOUDINARY_URL` (Cloudinary tiene plan gratis). Sin esa variable se guardan en `backend/uploads/`, que en Clever Cloud o Render se borra en cada deploy.
+4. **Fotos**: definir `CLOUDINARY_URL` (Cloudinary tiene plan gratis). Sin esa variable se guardan en `backend/uploads/`, que en Render se borra en cada deploy.
 
 ## Reglas de negocio importantes
 
