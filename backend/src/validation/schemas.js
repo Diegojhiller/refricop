@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+// Mensajes por defecto en español (los propios de cada campo tienen prioridad)
+z.config(z.locales.es());
+
 // ---------- Helpers ----------
 // Texto opcional: acepta '', null o undefined y los normaliza a null
 const optText = (max) => z.preprocess(
@@ -7,7 +10,7 @@ const optText = (max) => z.preprocess(
   z.string().trim().max(max, `Máximo ${max} caracteres`).nullable()
 ).optional();
 
-const reqText = (min, max) => z.string({ required_error: 'Campo obligatorio' })
+const reqText = (min, max) => z.string({ error: 'Campo obligatorio' })
   .trim()
   .min(min, `Mínimo ${min} caracteres`)
   .max(max, `Máximo ${max} caracteres`);
@@ -18,20 +21,20 @@ const optId = z.preprocess(
   z.coerce.number().int().positive().nullable()
 ).optional();
 
-const reqId = z.coerce.number({ invalid_type_error: 'ID inválido' }).int().positive('ID inválido');
+const reqId = z.coerce.number({ error: 'ID inválido' }).int().positive('ID inválido');
 
 const optEmail = z.preprocess(
   v => (v === '' || v === undefined ? null : v),
   z.string().trim().toLowerCase().email('Email inválido').max(150).nullable()
 ).optional();
 
-const date = z.coerce.date({ invalid_type_error: 'Fecha inválida' })
+const date = z.coerce.date({ error: 'Fecha inválida' })
   .refine(d => !Number.isNaN(d.getTime()), 'Fecha inválida');
 
 // No se aceptan turnos en el pasado (margen de 1 hora por diferencias de reloj)
 const futureDate = date.refine(d => d.getTime() >= Date.now() - 60 * 60 * 1000, 'La fecha no puede estar en el pasado');
 
-const password = z.string({ required_error: 'Campo obligatorio' })
+const password = z.string({ error: 'Campo obligatorio' })
   .min(8, 'La contraseña debe tener al menos 8 caracteres')
   .max(100, 'Máximo 100 caracteres');
 
@@ -73,7 +76,7 @@ export const createStaffSchema = z.object({
 });
 
 export const changePasswordSchema = z.object({
-  currentPassword: z.string({ required_error: 'Campo obligatorio' }).min(1, 'Campo obligatorio').max(100),
+  currentPassword: z.string({ error: 'Campo obligatorio' }).min(1, 'Campo obligatorio').max(100),
   newPassword: password
 });
 
@@ -123,15 +126,22 @@ export const createClientSchema = z.object({
 });
 
 // ---------- Catálogo ----------
-export const createCatalogSchema = z.object({
+const catalogFields = {
   name: reqText(2, 150),
   description: optText(2000),
   defaultPrice: z.coerce.number().min(0, 'El precio no puede ser negativo').max(100_000_000),
-  category: z.enum(CATALOG_CATEGORIES).default('General'),
-  stock: z.coerce.number().int().min(0, 'El stock no puede ser negativo').max(1_000_000).default(0)
+  category: z.enum(CATALOG_CATEGORIES),
+  stock: z.coerce.number().int().min(0, 'El stock no puede ser negativo').max(1_000_000)
+};
+
+export const createCatalogSchema = z.object({
+  ...catalogFields,
+  category: catalogFields.category.default('General'),
+  stock: catalogFields.stock.default(0)
 });
 
-export const updateCatalogSchema = createCatalogSchema.partial();
+// Sin defaults: en zod 4 .partial() aplicaría el default y una edición parcial pisaría categoría y stock
+export const updateCatalogSchema = z.object(catalogFields).partial();
 
 // ---------- Órdenes de trabajo ----------
 export const createRepairWorkSchema = z.object({

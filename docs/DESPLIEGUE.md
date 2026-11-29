@@ -13,12 +13,8 @@ Orden recomendado: **0 → 1 → 2 → 3 → 4 → 5 → 6**. La URL de Render s
 
 ## 0. Antes de empezar
 
-1. Mergear los PRs **en este orden**: Fase 0 → Fase 2 → Fase 1 → Fase 3 (links en `docs/auditoria/PLAN_DE_MEJORAS.md`). Render y Vercel despliegan desde `main`: si no se mergea, se publica la versión vieja.
-2. Verificar que el CI (pestaña **Checks** del PR) esté en verde.
-3. Generar el `JWT_SECRET` (copiar el resultado, se usa en el paso 3):
-   ```bash
-   node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
-   ```
+1. Verificar que el CI de GitHub (pestaña **Actions**) esté en verde para el último commit de `main`. Render y Vercel despliegan desde `main`.
+2. Tener a mano cuentas en Clever Cloud, Render, Vercel y Cloudinary (todas tienen plan gratis). Render y Vercel se pueden crear entrando con GitHub.
 
 ---
 
@@ -47,6 +43,20 @@ Las fotos que ya estaban en `backend/uploads` del servidor viejo no se migran so
 
 ## 3. API — Render
 
+### Opción rápida: Blueprint (recomendada)
+
+El repositorio trae `render.yaml` con toda la configuración de este paso.
+
+1. **New → Blueprint** → conectar el repositorio `Diegojhiller/refricop`.
+2. Render pide las 3 variables marcadas como secretas:
+   - `MYSQL_ADDON_URI`: la URI del paso 1.
+   - `CLOUDINARY_URL`: la del paso 2.
+   - `CORS_ORIGINS`: por ahora poner `https://example.com`; se corrige en el paso 5.
+3. `JWT_SECRET` lo genera Render solo. `NODE_ENV` y `TZ` ya vienen cargadas.
+4. **Apply**. Seguir con el punto 4 de la opción manual (probar `/api/health`).
+
+### Opción manual
+
 1. **New → Web Service** → conectar el repositorio `Diegojhiller/refricop`.
 2. Configuración:
 
@@ -66,7 +76,7 @@ Las fotos que ya estaban en `backend/uploads` del servidor viejo no se migran so
    | Variable | Valor |
    |---|---|
    | `NODE_ENV` | `production` |
-   | `JWT_SECRET` | el generado en el paso 0 |
+   | `JWT_SECRET` | generarlo con `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
    | `MYSQL_ADDON_URI` | la URI del paso 1 |
    | `CLOUDINARY_URL` | la del paso 2 |
    | `TZ` | `America/Argentina/Cordoba` |
