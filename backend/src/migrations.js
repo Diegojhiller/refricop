@@ -18,7 +18,8 @@ export const runMigrations = async () => {
   const added = await addColumnIfMissing('RepairWorks', 'finishedAt', { type: DataTypes.DATE, allowNull: true });
   if (added) {
     // Órdenes ya finalizadas: la mejor estimación disponible es su última modificación
-    await sequelize.query("UPDATE RepairWorks SET finishedAt = updatedAt WHERE status = 'Finalizado' AND finishedAt IS NULL");
+    // Identificadores entre comillas: PostgreSQL distingue mayúsculas
+    await sequelize.query(`UPDATE "RepairWorks" SET "finishedAt" = "updatedAt" WHERE status = 'Finalizado' AND "finishedAt" IS NULL`);
     console.log('Migración: finishedAt completado para órdenes finalizadas existentes.');
   }
 

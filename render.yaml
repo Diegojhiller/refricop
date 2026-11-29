@@ -1,0 +1,26 @@
+# Blueprint de Render: crea la API con toda la configuración de docs/DESPLIEGUE.md (paso 3).
+# Render → New → Blueprint → elegir este repositorio. Las variables con "sync: false" se piden al crear.
+services:
+  - type: web
+    name: refricop-api
+    runtime: node
+    plan: free
+    branch: main
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: America/Argentina/Cordoba
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: CLOUDINARY_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

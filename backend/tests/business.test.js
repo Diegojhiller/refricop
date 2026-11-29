@@ -135,6 +135,13 @@ describe('órdenes de trabajo', () => {
     expect((await api.put(`/catalog/${cap.id}`, { stock: -1 }, A)).status).toBe(400);
     await api.put(`/catalog/${cap.id}`, { stock: 4 }, A);
   });
+
+  it('editar solo el precio no pisa la categoría ni el stock', async () => {
+    const res = await api.put(`/catalog/${cap.id}`, { defaultPrice: 10000 }, A);
+    expect(res.status).toBe(200);
+    expect(res.body.category).toBe('Aire Split');
+    expect(res.body.stock).toBe(4);
+  });
 });
 
 describe('finanzas unificadas', () => {

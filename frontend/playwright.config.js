@@ -3,7 +3,7 @@ import os from 'os';
 import path from 'path';
 
 // Tests de punta a punta: levanta la API con una base de prueba (refricop_test, se BORRA)
-// y el frontend en modo desarrollo. Requiere MySQL levantado.
+// y el frontend en modo desarrollo. Requiere PostgreSQL levantado.
 const API_PORT = 5055;
 const WEB_PORT = 4183;
 const testDbEnv = {
@@ -11,10 +11,10 @@ const testDbEnv = {
   JWT_SECRET: 'test-secret-solo-para-pruebas-automaticas-0123456789',
   DB_NAME: process.env.TEST_DB_NAME || 'refricop_test',
   DB_HOST: process.env.TEST_DB_HOST || '127.0.0.1',
-  DB_PORT: process.env.TEST_DB_PORT || '3306',
-  DB_USER: process.env.TEST_DB_USER || 'root',
-  DB_PASS: process.env.TEST_DB_PASS || '',
-  MYSQL_ADDON_URI: '',
+  DB_PORT: process.env.TEST_DB_PORT || '5432',
+  DB_USER: process.env.TEST_DB_USER || 'postgres',
+  DB_PASS: process.env.TEST_DB_PASS ?? 'postgres',
+  DATABASE_URL: '',
   CLOUDINARY_URL: '',
   // Explícitas para que un backend/.env local no cambie el comportamiento de los tests
   CORS_ORIGINS: `http://127.0.0.1:${WEB_PORT}`,
