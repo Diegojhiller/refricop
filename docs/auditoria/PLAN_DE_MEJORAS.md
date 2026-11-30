@@ -96,8 +96,19 @@ Todas las fases se mergearon en `main` el 26/11/2026 (fast-forward a `5af3acc`).
 
 ## Próximos pasos
 
-1. Revisar que el CI de GitHub (pestaña **Actions**) haya pasado en verde para el push a `main`.
-2. **Desplegar** con `docs/DESPLIEGUE.md` (pospuesto por el equipo).
+### Estado del despliegue (29/11/2026, para retomar)
+
+Hecho:
+- **PR #2** (rama `supabase`, incluye el PR #1): zod 4 + Blueprint de Render + MySQL → PostgreSQL. CI en verde. **Falta mergearlo a `main`** (lo hace el equipo desde GitHub).
+- **Vercel** (proyecto `chuave/frontend`): nunca había desplegado bien porque el Root Directory era `.`; se cambió a `frontend` y Node 22.x. El build ya funciona. URL de producción: `https://frontend-topaz-ten-24.vercel.app`. La variable `VITE_API_URL` existe pero tiene un valor viejo de julio.
+- **Supabase**: proyecto `refricop` creado en sa-east-1 (São Paulo). Session pooler: host `aws-0-sa-east-1.pooler.supabase.com`, puerto 5432, base `postgres`, usuario `postgres.ypdwdutlnrbpsyyrdocc`.
+
+Pendiente, en orden:
+1. Mergear el PR #2 en `main`.
+2. Render: entrar con GitHub → **New → Blueprint** → repo `refricop`. Cargar `DATABASE_URL` (Session pooler con la contraseña de la base), `CORS_ORIGINS=https://frontend-topaz-ten-24.vercel.app` y `CLOUDINARY_URL` (puede quedar vacía al principio).
+3. Con la URL de Render: actualizar `VITE_API_URL` en Vercel (producción y preview) y redeployar.
+4. Crear el primer Admin (`npm run create-user` con `DATABASE_URL` apuntando a Supabase) y hacer la prueba final de `docs/DESPLIEGUE.md`.
+5. Más adelante: cuenta de Cloudinary y cargar `CLOUDINARY_URL` en Render.
 
 ### Ideas para más adelante (no bloquean)
 - **Paginación** de `/appointments`, `/clients` y `/works`: el frontend hoy usa las listas completas (autocompletado, contadores). Conviene cuando haya varios miles de registros, junto con búsqueda del lado del servidor.
