@@ -18,7 +18,7 @@ const StockRequestsPanel = ({ requests, isAdmin, onResolved }) => {
   };
 
   return (
-    <div className="glass-panel" style={{ position: 'sticky', top: 24 }}>
+    <div id="stock-requests" className="glass-panel" style={{ position: 'sticky', top: 24 }}>
       <h3 style={{ marginBottom: 12, fontSize: '1.1rem' }}>📋 Solicitudes de Stock</h3>
       <p className="muted-text" style={{ marginBottom: 16 }}>Pedidos de reposición de los técnicos. Al aprobar, el stock se suma automáticamente.</p>
 

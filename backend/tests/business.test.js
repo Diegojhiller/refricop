@@ -154,11 +154,30 @@ describe('finanzas unificadas', () => {
     expect(fin.month.net).toBe(2002);
     expect(fin.historicNet).toBe(2002);
     expect(stats.estimatedRevenue).toBe(fin.month.income);
+    expect(stats.monthlyTrend).toHaveLength(6);
+    expect(stats.monthlyTrend.at(-1).income).toBe(stats.estimatedRevenue);
+
+    const previousDate = new Date();
+    previousDate.setDate(15);
+    previousDate.setMonth(previousDate.getMonth() - 1);
+    previousDate.setHours(12, 0, 0, 0);
+    const previousMonth = `${previousDate.getFullYear()}-${String(previousDate.getMonth() + 1).padStart(2, '0')}`;
+    const previousMonthIncome = stats.monthlyTrend.find(item => item.month === previousMonth).income;
+    await api.post('/finances/transactions', {
+      description: 'Ingreso de mes anterior',
+      amount: 1234,
+      type: 'Ingreso',
+      date: previousDate.toISOString()
+    }, A);
+    const updatedStats = (await api.get('/dashboard/stats', A)).body;
+    expect(updatedStats.monthlyTrend.find(item => item.month === previousMonth).income).toBe(previousMonthIncome + 1234);
+    expect(updatedStats.monthlyTrend.at(-1).income).toBe(updatedStats.estimatedRevenue);
   });
 
   it('la meta mensual se guarda en la base y solo la cambia el Admin', async () => {
     expect((await api.put('/settings/monthly-goal', { value: 2000000 }, A)).status).toBe(200);
     expect((await api.get('/finances', A)).body.monthlyGoal).toBe(2000000);
+    expect((await api.get('/dashboard/stats', A)).body.monthlyGoal).toBe(2000000);
     expect((await api.put('/settings/monthly-goal', { value: 5 }, T1.token)).status).toBe(403);
   });
 });
@@ -214,5 +233,39 @@ describe('catálogo, consultas, reseñas y personal', () => {
     expect(res.body.some(u => u.email === 't1@x.com')).toBe(true);
     expect(res.body.every(u => !u.password)).toBe(true);
     expect((await api.get('/users', T1.token)).status).toBe(403);
+  });
+});
+
+describe('resumen operativo del Admin', () => {
+  it('muestra pendientes de atención y no cuenta turnos cancelados en los de hoy', async () => {
+    const before = (await api.get('/dashboard/stats', A)).body;
+    const date = new Date();
+    const appointment = await api.post('/appointments', {
+      date: date.toISOString(),
+      notes: 'Turno para validar el resumen',
+      clientId: pedro.id
+    }, A);
+    expect(appointment.status).toBe(201);
+
+    await api.post('/queries', { name: 'Consulta panel', message: 'Mensaje pendiente' });
+    const item = (await api.post('/catalog', {
+      name: 'Repuesto stock bajo',
+      defaultPrice: 100,
+      category: 'Aire Split',
+      stock: 4
+    }, A)).body;
+    await api.post('/stock-requests', { serviceCatalogId: item.id, quantity: 2 }, T1.token);
+
+    const withPending = (await api.get('/dashboard/stats', A)).body;
+    expect(withPending.appointmentsTodayCount).toBe(before.appointmentsTodayCount + 1);
+    expect(withPending.pendingAppointmentsCount).toBe(before.pendingAppointmentsCount + 1);
+    expect(withPending.unreadQueriesCount).toBe(before.unreadQueriesCount + 1);
+    expect(withPending.pendingStockRequestsCount).toBe(before.pendingStockRequestsCount + 1);
+    expect(withPending.lowStockCount).toBe(before.lowStockCount + 1);
+
+    expect((await api.put(`/appointments/${appointment.body.id}`, { status: 'Cancelado' }, A)).status).toBe(200);
+    const afterCancel = (await api.get('/dashboard/stats', A)).body;
+    expect(afterCancel.appointmentsTodayCount).toBe(before.appointmentsTodayCount);
+    expect(afterCancel.pendingAppointmentsCount).toBe(before.pendingAppointmentsCount);
   });
 });

@@ -15,3 +15,28 @@ test('panel del técnico en celular: barra inferior visible y sin desborde', asy
   await expect(page.locator('.bottom-nav-item').first()).toBeVisible();
   expect(await horizontalOverflow(page)).toEqual([]);
 });
+
+test('panel del Admin en celular: alertas filtradas y acceso directo para agendar', async ({ page }) => {
+  await login(page, 'admin@refri.test');
+  await expect(page.getByRole('heading', { name: 'Requiere atención' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Próximos turnos' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Ingresos por mes' })).toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+  expect(await horizontalOverflow(page)).toEqual([]);
+
+  await page.getByRole('link', { name: /Turnos por confirmar/ }).click();
+  await expect(page.getByRole('tab', { name: /Por confirmar/ })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Inicio' }).click();
+
+  await page.getByRole('link', { name: /Repuestos con stock bajo/ }).click();
+  await expect(page.getByRole('status')).toContainText('Mostrando 1 repuesto con menos de 5 unidades.');
+  await expect(page.getByRole('heading', { name: 'Capacitor 35uF' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Visita técnica / diagnóstico' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ver catálogo completo' }).click();
+  await expect(page.getByRole('heading', { name: 'Visita técnica / diagnóstico' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Inicio' }).click();
+
+  await page.getByRole('link', { name: /Agendar turno/ }).click();
+  await expect(page.getByRole('heading', { name: 'Agendar Nuevo Turno Rápidamente (Llamada)' })).toBeVisible();
+  expect(await horizontalOverflow(page)).toEqual([]);
+});

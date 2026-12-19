@@ -1,4 +1,5 @@
 import React, { useCallback, useContext, useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { PackagePlus, Tag } from 'lucide-react';
 import api, { getErrorMessage } from '../api/axios';
 import { AuthContext } from '../context/authContextValue';
@@ -20,6 +21,8 @@ const CatalogManager = () => {
   const { user } = useContext(AuthContext);
   const isAdmin = user?.role === 'Admin';
   const isClient = user?.role === 'Client';
+  const location = useLocation();
+  const navigate = useNavigate();
   const [items, setItems] = useState([]);
   const [requests, setRequests] = useState([]);
   const [showNew, setShowNew] = useState(false);
@@ -37,6 +40,16 @@ const CatalogManager = () => {
   }, [loadCatalog, isClient]);
 
   const outOfStock = items.filter(item => tracksStock(item) && item.stock === 0).length;
+  const lowStockOnly = !isClient && new URLSearchParams(location.search).get('stock') === 'low';
+  const lowStockItems = items.filter(item => tracksStock(item) && item.stock < 5);
+  const visibleItems = lowStockOnly ? lowStockItems : items;
+
+  const clearStockFilter = () => {
+    const params = new URLSearchParams(location.search);
+    params.delete('stock');
+    const search = params.toString();
+    navigate({ pathname: location.pathname, search: search ? `?${search}` : '' }, { replace: true });
+  };
 
   return (
     <div>
@@ -51,6 +64,17 @@ const CatalogManager = () => {
           </button>
         )}
       </div>
+
+      {lowStockOnly && (
+        <div className="glass-panel row-between mb-md" role="status">
+          <span>
+            Mostrando <strong>{visibleItems.length}</strong> {visibleItems.length === 1 ? 'repuesto' : 'repuestos'} con menos de 5 unidades.
+          </span>
+          <button type="button" className="btn-secondary btn-sm allow-busy" onClick={clearStockFilter}>
+            Ver catálogo completo
+          </button>
+        </div>
+      )}
 
       {outOfStock > 0 && !isClient && (
         <div className="glass-panel animate-fade-in appt-card row mb-md" style={{ '--status-color': 'var(--danger)', gap: 12 }}>
@@ -74,7 +98,7 @@ const CatalogManager = () => {
       <div className="row" style={{ gap: 24, alignItems: 'flex-start' }}>
         <div style={{ flex: isClient ? '1 1 100%' : 3, minWidth: 'min(300px, 100%)' }}>
           <div className="catalog-grid">
-            {items.map(item => (
+            {visibleItems.map(item => (
               <div key={item.id} className={`glass-panel catalog-card ${tracksStock(item) && item.stock === 0 ? 'out' : ''}`}>
                 <Tag size={20} color="var(--accent-blue)" className="catalog-card-icon" />
                 <StockBadge item={item} />
@@ -94,7 +118,11 @@ const CatalogManager = () => {
                 </div>
               </div>
             ))}
-            {items.length === 0 && <div className="muted-text" style={{ gridColumn: '1 / -1' }}>No hay ítems en el catálogo.</div>}
+            {visibleItems.length === 0 && (
+              <div className="muted-text" style={{ gridColumn: '1 / -1' }}>
+                {lowStockOnly ? 'No hay repuestos con menos de 5 unidades.' : 'No hay ítems en el catálogo.'}
+              </div>
+            )}
           </div>
         </div>
 

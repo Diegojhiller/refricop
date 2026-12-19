@@ -1,0 +1,1 @@
+export const DEFAULT_MONTHLY_GOAL = 1500000;

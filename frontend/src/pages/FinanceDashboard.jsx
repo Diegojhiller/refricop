@@ -4,11 +4,10 @@ import api, { getErrorMessage } from '../api/axios';
 import { notifyError } from '../utils/notify';
 import { formatMoney } from '../utils/format';
 import { confirmDialog } from '../utils/confirm';
+import { DEFAULT_MONTHLY_GOAL } from '../config/finance';
 import { GoalEditor, GoalProgress } from './finances/MonthlyGoal';
 import { EquipmentBreakdown, TransactionsPanel } from './finances/FinanceTables';
 import TransactionModal from './finances/TransactionModal';
-
-const DEFAULT_GOAL = 1500000;
 
 const Metric = ({ label, value, icon, color, valueColor }) => (
   <div className="glass-panel kpi-mini" style={{ '--kpi-color': color }}>
@@ -46,7 +45,7 @@ const FinanceDashboard = () => {
   if (!finances) return <div className="loading-state">Calculando contabilidad...</div>;
 
   const { month } = finances;
-  const goal = finances.monthlyGoal || DEFAULT_GOAL;
+  const goal = finances.monthlyGoal || DEFAULT_MONTHLY_GOAL;
 
   return (
     <div className="page-fade">

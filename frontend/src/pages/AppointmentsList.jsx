@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle, Edit, CalendarPlus, MapPin, Trash2 } from 'lucide-react';
 import api, { getErrorMessage } from '../api/axios';
 import { AuthContext } from '../context/authContextValue';
@@ -12,6 +12,7 @@ import EditAppointmentModal from './appointments/EditAppointmentModal';
 
 const VIEW_FILTERS = [
   { id: 'activos', label: 'Activos', match: a => ['Solicitado', 'Confirmado', 'En Curso'].includes(a.status) },
+  { id: 'solicitados', label: 'Por confirmar', match: a => a.status === 'Solicitado' },
   { id: 'completados', label: 'Completados', match: a => a.status === 'Completado' },
   { id: 'cancelados', label: 'Cancelados', match: a => a.status === 'Cancelado' },
   { id: 'todos', label: 'Todos', match: () => true }
@@ -23,12 +24,16 @@ const AppointmentsList = () => {
   const { user } = useContext(AuthContext);
   const isAdmin = user?.role === 'Admin';
   const location = useLocation();
+  const navigate = useNavigate();
   const [appointments, setAppointments] = useState([]);
   const [clients, setClients] = useState([]);
   const [technicians, setTechnicians] = useState([]);
-  const [viewFilter, setViewFilter] = useState('activos');
-  const [showNew, setShowNew] = useState(false);
+  const [manualViewFilter, setManualViewFilter] = useState('activos');
+  const [showNew, setShowNew] = useState(() => new URLSearchParams(location.search).get('new') === '1');
   const [editing, setEditing] = useState(null);
+  const requestedStatus = new URLSearchParams(location.search).get('status');
+  const viewFilter = requestedStatus === 'Solicitado' ? 'solicitados' : manualViewFilter;
+  const openId = Number(new URLSearchParams(location.search).get('open'));
 
   const loadAppointments = useCallback(() => api.get('/appointments')
     .then(({ data }) => { setAppointments(data); return data; })
@@ -42,12 +47,28 @@ const AppointmentsList = () => {
 
   // `?open=<id>` (desde la campana de notificaciones) abre ese turno para editarlo
   useEffect(() => {
-    const openId = Number(new URLSearchParams(location.search).get('open'));
     loadAppointments().then(list => {
       const appt = openId && list.find(a => a.id === openId);
       if (appt) setEditing(appt);
     });
-  }, [location.search, loadAppointments]);
+  }, [openId, loadAppointments]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('new') !== '1') return;
+    params.delete('new');
+    const search = params.toString();
+    navigate({ pathname: location.pathname, search: search ? `?${search}` : '' }, { replace: true });
+  }, [location.pathname, location.search, navigate]);
+
+  const selectViewFilter = (filterId) => {
+    setManualViewFilter(filterId);
+    const params = new URLSearchParams(location.search);
+    if (filterId === 'solicitados') params.set('status', 'Solicitado');
+    else params.delete('status');
+    const search = params.toString();
+    navigate({ pathname: location.pathname, search: search ? `?${search}` : '' }, { replace: true });
+  };
 
   const handleConfirm = async (id) => {
     try {
@@ -74,7 +95,7 @@ const AppointmentsList = () => {
   const visible = appointments
     .filter(activeFilter.match)
     // Activos: el más próximo primero. Historial: el más reciente primero.
-    .sort((x, y) => (viewFilter === 'activos' ? 1 : -1) * (new Date(x.date) - new Date(y.date)));
+    .sort((x, y) => (['activos', 'solicitados'].includes(viewFilter) ? 1 : -1) * (new Date(x.date) - new Date(y.date)));
 
   return (
     <div>
@@ -102,7 +123,7 @@ const AppointmentsList = () => {
           {VIEW_FILTERS.map(f => (
             <button key={f.id} type="button" role="tab" aria-selected={viewFilter === f.id}
               className={`${viewFilter === f.id ? 'btn-primary' : 'btn-secondary'} btn-sm allow-busy`}
-              onClick={() => setViewFilter(f.id)}>
+              onClick={() => selectViewFilter(f.id)}>
               {f.label} ({appointments.filter(f.match).length})
             </button>
           ))}

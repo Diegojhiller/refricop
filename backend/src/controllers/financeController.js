@@ -1,4 +1,4 @@
-import { Appointment, RepairWork, Client, User, FinanceTransaction, Setting } from '../models/index.js';
+import { Appointment, RepairWork, Client, User, FinanceTransaction, Setting, CustomerQuery, StockRequest, ServiceCatalog } from '../models/index.js';
 import { Op } from 'sequelize';
 import { httpError } from '../utils/httpError.js';
 import { computeFinanceSummary } from '../services/financeService.js';
@@ -41,38 +41,64 @@ export const getDashboardStats = async (req, res) => {
   const todayEnd = new Date();
   todayEnd.setHours(23, 59, 59, 999);
 
-  const activeWorksCount = await RepairWork.count({
-    where: { status: { [Op.in]: ['En Progreso', 'Esperando Repuestos'] } }
-  });
-
-  const appointmentsTodayCount = await Appointment.count({
-    where: { date: { [Op.between]: [todayStart, todayEnd] } }
-  });
-
-  const registeredClientsCount = await Client.count();
-
-  // Mismo cálculo que la pantalla de Finanzas
-  const summary = await computeFinanceSummary();
-  const estimatedRevenue = summary.month.income;
-
-  const upcomingAppointments = await Appointment.findAll({
-    where: {
-      status: { [Op.in]: ['Solicitado', 'Confirmado', 'En Curso'] },
-      date: { [Op.gte]: todayStart }
-    },
-    include: [
-      { model: Client, attributes: ['name', 'phone'] },
-      { model: User, attributes: ['id', 'name'] }
-    ],
-    order: [['date', 'ASC']],
-    limit: 5
-  });
+  const [
+    activeWorksCount,
+    appointmentsTodayCount,
+    registeredClientsCount,
+    pendingAppointmentsCount,
+    unreadQueriesCount,
+    pendingStockRequestsCount,
+    lowStockCount,
+    summary,
+    monthlyGoalSetting,
+    upcomingAppointments
+  ] = await Promise.all([
+    RepairWork.count({
+      where: { status: { [Op.in]: ['En Progreso', 'Esperando Repuestos'] } }
+    }),
+    Appointment.count({
+      where: {
+        date: { [Op.between]: [todayStart, todayEnd] },
+        status: { [Op.ne]: 'Cancelado' }
+      }
+    }),
+    Client.count(),
+    Appointment.count({ where: { status: 'Solicitado' } }),
+    CustomerQuery.count({ where: { read: false } }),
+    StockRequest.count({ where: { status: 'Pendiente' } }),
+    ServiceCatalog.count({
+      where: {
+        category: { [Op.ne]: 'General' },
+        stock: { [Op.lt]: 5 }
+      }
+    }),
+    computeFinanceSummary(),
+    Setting.findByPk('monthlyGoal'),
+    Appointment.findAll({
+      where: {
+        status: { [Op.in]: ['Solicitado', 'Confirmado', 'En Curso'] },
+        date: { [Op.gte]: todayStart }
+      },
+      include: [
+        { model: Client, attributes: ['name', 'phone'] },
+        { model: User, attributes: ['id', 'name'] }
+      ],
+      order: [['date', 'ASC']],
+      limit: 5
+    })
+  ]);
 
   res.status(200).json({
     activeWorksCount,
     appointmentsTodayCount,
     registeredClientsCount,
-    estimatedRevenue,
+    estimatedRevenue: summary.month.income,
+    monthlyTrend: summary.monthlyTrend,
+    monthlyGoal: monthlyGoalSetting ? Number(monthlyGoalSetting.value) : null,
+    pendingAppointmentsCount,
+    unreadQueriesCount,
+    pendingStockRequestsCount,
+    lowStockCount,
     upcomingAppointments
   });
 };

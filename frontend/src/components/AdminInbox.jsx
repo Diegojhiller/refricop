@@ -54,7 +54,7 @@ const AdminInbox = () => {
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '24px', marginTop: '24px' }}>
-      <div className="glass-panel">
+      <div id="dashboard-queries" className="glass-panel">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
           <h2 style={{ fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: 8 }}>
             <MessageSquare size={18} color="var(--accent-cyan)" /> Consultas de la web
