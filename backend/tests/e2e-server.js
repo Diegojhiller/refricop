@@ -13,6 +13,7 @@ const ana = await api.registerClient({ name: 'Ana Rodríguez', email: 'ana@refri
 
 const catalog = [
   ['Capacitor 35uF', 'Aire Split', 12000, 4],
+  ['Fusible stock bajo', 'Aire Ventana', 4000, 3],
   ['Visita técnica / diagnóstico', 'General', 15000, 0]
 ];
 for (const [name, category, defaultPrice, stock] of catalog) {

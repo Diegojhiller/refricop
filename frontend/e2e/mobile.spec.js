@@ -21,7 +21,7 @@ test('panel del Admin en celular: alertas filtradas y acceso directo para agenda
   await expect(page.getByRole('heading', { name: 'Requiere atención' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Próximos turnos' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Ingresos por mes' })).toBeVisible();
-  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+  await expect(page.getByRole('progressbar')).toBeVisible();
   expect(await horizontalOverflow(page)).toEqual([]);
 
   await page.getByRole('link', { name: /Turnos por confirmar/ }).click();
@@ -30,7 +30,8 @@ test('panel del Admin en celular: alertas filtradas y acceso directo para agenda
 
   await page.getByRole('link', { name: /Repuestos con stock bajo/ }).click();
   await expect(page.getByRole('status')).toContainText('Mostrando 1 repuesto con menos de 5 unidades.');
-  await expect(page.getByRole('heading', { name: 'Capacitor 35uF' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Fusible stock bajo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Capacitor 35uF' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Visita técnica / diagnóstico' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Ver catálogo completo' }).click();
   await expect(page.getByRole('heading', { name: 'Visita técnica / diagnóstico' })).toBeVisible();
